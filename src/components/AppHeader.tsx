@@ -1,12 +1,29 @@
 import { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import generatorLogo from '../assets/icons/generator.png';
 import { useAuth } from '../authStore';
 import { useStore } from '../store';
 import ChangelogModal from './ChangelogModal';
 import { CHANGELOG } from '../utils/changelog';
+import { parseAsString, useQueryStates } from 'nuqs';
+import {
+  SHARED_FILTER_KEYS,
+  isAnalyticsPath,
+  sharedFiltersQuery,
+  type SharedFilterKey,
+} from '../utils/sharedFilters';
 
 const CURRENT_VERSION = CHANGELOG[0].version;
+
+// The shared filters from the last analytics page visited, so a detour
+// through Series or Roster doesn't drop them. In memory only: a fresh tab
+// starts clean.
+let lastSharedFilters = '';
+
+// Raw strings, so each value is carried exactly as the page wrote it.
+const SHARED_PARSERS = Object.fromEntries(
+  SHARED_FILTER_KEYS.map((k) => [k, parseAsString])
+) as Record<SharedFilterKey, typeof parseAsString>;
 
 const linkBase =
   'px-3 py-1.5 rounded-md text-sm font-semibold transition-colors';
@@ -34,6 +51,14 @@ export default function AppHeader() {
   const exitAdminView = useStore((s) => s.exitAdminView);
   const navigate = useNavigate();
   const [showChangelog, setShowChangelog] = useState(false);
+  const location = useLocation();
+  // Read through nuqs, not the router: filter changes are shallow URL
+  // updates that react-router's location never hears about.
+  const [shared] = useQueryStates(SHARED_PARSERS);
+  if (isAnalyticsPath(location.pathname)) {
+    lastSharedFilters = sharedFiltersQuery(shared);
+  }
+  const carry = (pathname: string) => ({ pathname, search: lastSharedFilters });
 
   const onLogout = () => {
     logout();
@@ -68,19 +93,19 @@ export default function AppHeader() {
           </button>
         </div>
         <nav className="flex items-center gap-1 justify-self-center">
-          <NavLink to="/" end className={nav}>
+          <NavLink to={carry('/')} end className={nav}>
             Stats
           </NavLink>
-          <NavLink to="/maps" className={nav}>
+          <NavLink to={carry('/maps')} className={nav}>
             Maps
           </NavLink>
-          <NavLink to="/heatmap" className={nav}>
+          <NavLink to={carry('/heatmap')} className={nav}>
             Heatmap
           </NavLink>
-          <NavLink to="/agents" className={nav}>
+          <NavLink to={carry('/agents')} className={nav}>
             Agents
           </NavLink>
-          <NavLink to="/players" className={nav}>
+          <NavLink to={carry('/players')} className={nav}>
             Players
           </NavLink>
           <span

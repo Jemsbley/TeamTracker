@@ -124,6 +124,7 @@ export default function HeatmapPage() {
   // "Show points" overlays the raw kill/death dots at 50% opacity alongside
   // the heatmap. "Just points" is a calibration mode: it turns the blurred
   // heatmap off entirely and shows the dots at full opacity instead.
+  const [byTime, setByTime] = useQueryState('byTime', parseAsBoolean.withDefault(false));
   const [showPoints, setShowPoints] = useState(false);
   const [justPoints, setJustPoints] = useState(false);
   const pointsOpacity = justPoints ? 1 : showPoints ? 0.5 : 0;
@@ -328,8 +329,10 @@ export default function HeatmapPage() {
       ? Math.ceil(Math.max(...plantSeconds))
       : TIMELINE_MAX_SECONDS;
   const clampTime = (t: number) => Math.min(timelineMax, Math.max(timelineMin, t));
-  const timeStart = clampTime(roundStart);
-  const timeEnd = clampTime(roundEnd);
+  // Coloring by time shows the whole round: the window reads as full and
+  // stops filtering while it's on, and the saved one comes back after.
+  const timeStart = byTime ? timelineMin : clampTime(roundStart);
+  const timeEnd = byTime ? timelineMax : clampTime(roundEnd);
 
   const filteredEvents = useMemo(() => {
     if (!match) return [];
@@ -347,7 +350,7 @@ export default function HeatmapPage() {
         !agentClasses.includes(AGENT_CLASS[e.agent] ?? '')
       )
         return false;
-      if (e.roundTime < startMs || e.roundTime > endMs) return false;
+      if (!byTime && (e.roundTime < startMs || e.roundTime > endMs)) return false;
       if (plant === 'pre' && e.afterPlant) return false;
       if (plant === 'post' && !e.afterPlant) return false;
       if (
@@ -366,6 +369,7 @@ export default function HeatmapPage() {
     agentClasses,
     timeStart,
     timeEnd,
+    byTime,
     plant,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     activeSites.join(),
@@ -402,7 +406,8 @@ export default function HeatmapPage() {
     roundEnd !== TIMELINE_MAX_SECONDS ||
     plant !== 'both' ||
     activeSites.length > 0 ||
-    inverted;
+    inverted ||
+    byTime;
 
   const resetFilters = () => {
     setRosterParam(null);
@@ -420,6 +425,7 @@ export default function HeatmapPage() {
     setPlant('both');
     setPlantSites([]);
     setInverted(false);
+    setByTime(null);
   };
 
   if (rosters.length === 0 || allSeries.length === 0) {
@@ -522,6 +528,7 @@ export default function HeatmapPage() {
               playerNames={playerNames}
               gameInfo={gameInfo}
               inverted={inverted}
+              colorByTime={byTime}
             />
           </div>
         )}
@@ -596,6 +603,7 @@ export default function HeatmapPage() {
                 max={timelineMax}
                 onChangeStart={setRoundStart}
                 onChangeEnd={setRoundEnd}
+                disabled={byTime}
               />
               <span className="text-xs text-valorant-muted tabular-nums w-9 text-right">
                 {formatTime(timeEnd)}
@@ -673,6 +681,23 @@ export default function HeatmapPage() {
                   frequently when kills occur in your matches. Green
                   represents locations where opponents stand when you kill
                   them, red the opposite.
+                </HelpTip>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <label className="flex items-center gap-2 text-sm text-valorant-accent whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={byTime}
+                    onChange={(e) => setByTime(e.target.checked || null)}
+                  />
+                  Color by time
+                </label>
+                <HelpTip>
+                  Colors each point and the heat by when it happened in the
+                  round: bright red at 0:00, cool blue at the latest point
+                  shown. Hover a point to see if it was a kill or death. The
+                  round time slider is locked to the full round while this is
+                  on.
                 </HelpTip>
               </div>
             </div>

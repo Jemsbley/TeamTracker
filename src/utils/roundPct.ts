@@ -2,6 +2,7 @@ import { AGENT_CLASS, CLASS_LABEL } from '../constants';
 import type { AgentClass, Game, Player, Side, ValorantMap } from '../types';
 import { canonicalAgent } from './agentName';
 import { sideOfRound } from './rounds';
+import { openerTraded } from './trades';
 
 /** Bomb sites tracker.gg reports. Most maps only use A and B. */
 export const PLANT_SITES = ['A', 'B', 'C'] as const;
@@ -85,6 +86,9 @@ export type RoundDetail = {
   /** Every player-count layout the round passed through, in order, starting
    * from the full-strength opener (normally 5v5). */
   states: AliveState[];
+  /** Whether the round's first kill was traded within 5s; undefined when
+   * the kill feed has no enemy kill for this round. */
+  openerTraded?: boolean;
 };
 
 /** Per-round detail for one game, index-aligned with `game.rounds`. */
@@ -218,7 +222,7 @@ function buildGameDetail(game: Game): GameDetail | null {
   const teamByIdentifier = new Map(summaries.map((s) => [s.identifier, s.team]));
   const ourIdentifiers = summaries.filter((s) => s.team === us).map((s) => s.identifier);
   const theirCount = summaries.length - ourIdentifiers.length;
-  const killsByRound = new Map<number, Array<{ time: number; victim: string }>>();
+  const killsByRound = new Map<number, Array<{ time: number; victim: string; killer: string }>>();
   for (const s of segs) {
     if (s.type !== 'player-round-kills') continue;
     const idx = indexByRoundNumber.get(roundAttr(s));
@@ -227,7 +231,11 @@ function buildGameDetail(game: Game): GameDetail | null {
     if (!teamByIdentifier.has(victim)) continue;
     const time = Number(s.metadata?.roundTime);
     const list = killsByRound.get(idx) ?? [];
-    list.push({ time: Number.isFinite(time) ? time : 0, victim });
+    list.push({
+      time: Number.isFinite(time) ? time : 0,
+      victim,
+      killer: str(s.attributes?.platformUserIdentifier),
+    });
     killsByRound.set(idx, list);
   }
   rounds.forEach((rd, idx) => {
@@ -242,6 +250,10 @@ function buildGameDetail(game: Game): GameDetail | null {
     });
     rd.states.push(snapshot());
     const kills = (killsByRound.get(idx) ?? []).sort((a, b) => a.time - b.time);
+    rd.openerTraded = openerTraded(
+      kills.map((k) => ({ round: idx, t: k.time, killer: k.killer, victim: k.victim })),
+      (id) => teamByIdentifier.get(id)
+    );
     // Kills sharing a timestamp (a trade on the same tick) land together, so
     // the in-between layout that never really existed isn't recorded.
     for (let k = 0; k < kills.length; ) {
@@ -292,6 +304,7 @@ export function gameRoundDetail(game: Game): GameDetail | null {
 /* ------------------------------------------------------------------ filters */
 
 export type FirstEvent = 'any' | 'fb' | 'fd';
+export type TradedMode = 'any' | 'yes' | 'no';
 export type PlantMode = 'any' | 'yes' | 'no';
 export type SideMode = 'both' | Side;
 
@@ -300,6 +313,9 @@ export type RoundPctFilters = {
   firstEvent: FirstEvent;
   /** '' = any — otherwise the encoded subject the first kill/death must be. */
   firstSubject: string;
+  /** Whether that first kill/death was traded within 5s. Only meaningful
+   * alongside a first blood/death pick. */
+  firstTraded: TradedMode;
   maps: ValorantMap[];
   plant: PlantMode;
   /** Only meaningful when plant === 'yes'. Empty = any site. */
@@ -323,6 +339,7 @@ export type RoundPctFilters = {
 /** True if any filter needs data that only lives in a tracker.gg response. */
 export function needsRoundDetail(f: RoundPctFilters): boolean {
   return (
+    (f.firstEvent !== 'any' && f.firstTraded !== 'any') ||
     (f.plant === 'yes' && f.plantSites.length > 0) ||
     f.multikill !== '' ||
     f.kills.length > 0 ||
@@ -449,6 +466,10 @@ export function evaluateRoundPct(games: Game[], f: RoundPctFilters): RoundPctRes
       if (f.plant === 'no' && r.planted === true) continue;
 
       const rd = detail?.rounds[i];
+      if (f.firstEvent !== 'any' && f.firstTraded !== 'any') {
+        if (rd?.openerTraded === undefined) continue;
+        if (rd.openerTraded !== (f.firstTraded === 'yes')) continue;
+      }
       if (f.plant === 'yes' && f.plantSites.length > 0) {
         if (!rd?.plantSite || !f.plantSites.includes(rd.plantSite)) continue;
       }

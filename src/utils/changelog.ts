@@ -23,6 +23,17 @@ export function formatReleaseDate(iso: string): string {
 // Newest first.
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.5.0',
+    date: '2026-12-09',
+    title: 'Color by time, traded openers, filters that follow you',
+    changes: [
+      'Heatmaps (main and scouting): new Color by time option paints points and heat from bright red at 0:00 to blue at the latest point, with a legend on the map. The round time slider locks to the full round while it is on',
+      'Stats → Round%: filter First blood / First death by whether it was traded. The filters are now grouped into three boxes (Round, First blood / death, Player actions) that light up when in use, with an × to clear any single filter',
+      'Roster, map, series, date range and agent filters now carry over when you switch between Stats, Maps, Heatmap, Agents and Players in the top bar',
+      'Maps tab: the best value in each stat column is in gold. Agents tab: Best duos no longer spill out of their box',
+    ],
+  },
+  {
     version: '1.4.1',
     date: '2026-11-26',
     title: 'Trade stats, filter fixes, scouting heatmap by player',
