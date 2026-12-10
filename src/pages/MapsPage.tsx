@@ -116,6 +116,25 @@ function getSortValue(
   }
 }
 
+/** Columns that get the best map's value in gold, and which way is better.
+ * Plays and pick/ban rates are preferences, not performance, so they're left out. */
+const GOLD_COLUMNS: Partial<Record<SortKey, 'high' | 'low'>> = {
+  winrate: 'high',
+  avgVlr: 'high',
+  avgAcs: 'high',
+  atkRound: 'high',
+  defRound: 'high',
+  atkPistol: 'high',
+  defPistol: 'high',
+  fbRate: 'high',
+  fdRate: 'low',
+  killTrade: TRADE_STAT_INFO.killTrade.lowerIsBetter ? 'low' : 'high',
+  deathTrade: TRADE_STAT_INFO.deathTrade.lowerIsBetter ? 'low' : 'high',
+  topComp: 'high',
+};
+
+const GOLD = 'text-yellow-300';
+
 export default function MapsPage() {
   const navigate = useNavigate();
   const games = useStore((s) => s.games);
@@ -248,6 +267,26 @@ export default function MapsPage() {
     });
     return arr;
   }, [aggregates, sortKey, sortDir]);
+
+  // Best value per gold column across the maps that were actually played.
+  const best = useMemo(() => {
+    const totals = {
+      ourPick: aggregates.ourPickTotal,
+      ourBanSeries: aggregates.ourBanSeriesTotal,
+      enemyBanSeries: aggregates.enemyBanSeriesTotal,
+    };
+    const out: Partial<Record<SortKey, number>> = {};
+    for (const [key, dir] of Object.entries(GOLD_COLUMNS) as [SortKey, 'high' | 'low'][]) {
+      for (const m of Object.values(aggregates.byMap)) {
+        if (m.plays === 0) continue;
+        const v = getSortValue(m, key, totals);
+        if (typeof v !== 'number' || !isFinite(v)) continue;
+        const cur = out[key];
+        if (cur === undefined || (dir === 'high' ? v > cur : v < cur)) out[key] = v;
+      }
+    }
+    return out;
+  }, [aggregates]);
 
   const totalGames = scopedGames.length;
   const crosshair = useTableCrosshair();
@@ -481,6 +520,7 @@ export default function MapsPage() {
                   ourPickTotal={aggregates.ourPickTotal}
                   ourBanSeriesTotal={aggregates.ourBanSeriesTotal}
                   enemyBanSeriesTotal={aggregates.enemyBanSeriesTotal}
+                  best={best}
                   onClick={() => goToMapInStats(m.map)}
                 />
               ))}
@@ -544,17 +584,29 @@ function MapRow({
   ourPickTotal,
   ourBanSeriesTotal,
   enemyBanSeriesTotal,
+  best,
   onClick,
 }: {
   m: MapAggregate;
   ourPickTotal: number;
   ourBanSeriesTotal: number;
   enemyBanSeriesTotal: number;
+  best: Partial<Record<SortKey, number>>;
   onClick: () => void;
 }) {
   const avgAcs = m.acsCount > 0 ? m.acsSum / m.acsCount : 0;
   const avgVlr = m.vlrCount > 0 ? m.vlrSum / m.vlrCount : undefined;
   const dim = m.plays === 0 ? 'text-valorant-muted' : '';
+  const totals = {
+    ourPick: ourPickTotal,
+    ourBanSeries: ourBanSeriesTotal,
+    enemyBanSeries: enemyBanSeriesTotal,
+  };
+  // Gold when this map holds the column's best value; otherwise the usual dimming.
+  const tone = (key: SortKey) => {
+    const b = best[key];
+    return m.plays > 0 && b !== undefined && getSortValue(m, key, totals) === b ? GOLD : dim;
+  };
   return (
     <tr
       onClick={onClick}
@@ -570,7 +622,7 @@ function MapRow({
       <td className={`table-cell text-right pr-4 tabular-nums ${dim}`}>
         {m.plays}
       </td>
-      <td className={`table-cell text-right pr-4 tabular-nums ${dim}`}>
+      <td className={`table-cell text-right pr-4 tabular-nums ${tone('winrate')}`}>
         {m.plays === 0 ? '—' : `${m.wins}-${m.losses}`}
       </td>
       <td className={`table-cell text-right pr-4 tabular-nums ${dim}`}>
@@ -582,56 +634,56 @@ function MapRow({
       <td className={`table-cell text-right pr-4 tabular-nums ${dim}`}>
         {ratePct(m.enemyBanCount, enemyBanSeriesTotal)}
       </td>
-      <td className={`table-cell text-right pr-4 tabular-nums ${dim}`}>
+      <td className={`table-cell text-right pr-4 tabular-nums ${tone('avgVlr')}`}>
         {avgVlr !== undefined ? avgVlr.toFixed(2) : '—'}
       </td>
-      <td className={`table-cell text-right pr-4 tabular-nums ${dim}`}>
+      <td className={`table-cell text-right pr-4 tabular-nums ${tone('avgAcs')}`}>
         {avgAcs > 0 ? avgAcs.toFixed(0) : '—'}
       </td>
       <td
-        className={`table-cell text-right pr-4 tabular-nums ${dim}`}
+        className={`table-cell text-right pr-4 tabular-nums ${tone('atkRound')}`}
         title={`${m.attackRounds.wins}/${m.attackRounds.total}`}
       >
         {pct(m.attackRounds.wins, m.attackRounds.total)}
       </td>
       <td
-        className={`table-cell text-right pr-4 tabular-nums ${dim}`}
+        className={`table-cell text-right pr-4 tabular-nums ${tone('defRound')}`}
         title={`${m.defenseRounds.wins}/${m.defenseRounds.total}`}
       >
         {pct(m.defenseRounds.wins, m.defenseRounds.total)}
       </td>
       <td
-        className={`table-cell text-right pr-4 tabular-nums ${dim}`}
+        className={`table-cell text-right pr-4 tabular-nums ${tone('atkPistol')}`}
         title={`${m.attackPistol.wins}/${m.attackPistol.total}`}
       >
         {pct(m.attackPistol.wins, m.attackPistol.total)}
       </td>
       <td
-        className={`table-cell text-right pr-4 tabular-nums ${dim}`}
+        className={`table-cell text-right pr-4 tabular-nums ${tone('defPistol')}`}
         title={`${m.defensePistol.wins}/${m.defensePistol.total}`}
       >
         {pct(m.defensePistol.wins, m.defensePistol.total)}
       </td>
       <td
-        className={`table-cell text-right pr-4 tabular-nums ${dim}`}
+        className={`table-cell text-right pr-4 tabular-nums ${tone('fbRate')}`}
         title={`${m.firstKills}/${m.openingRounds}`}
       >
         {ratePct(m.firstKills, m.openingRounds)}
       </td>
       <td
-        className={`table-cell text-right pr-4 tabular-nums ${dim}`}
+        className={`table-cell text-right pr-4 tabular-nums ${tone('fdRate')}`}
         title={`${m.firstDeaths}/${m.openingRounds}`}
       >
         {ratePct(m.firstDeaths, m.openingRounds)}
       </td>
       <td
-        className={`table-cell text-right pr-4 tabular-nums ${dim}`}
+        className={`table-cell text-right pr-4 tabular-nums ${tone('killTrade')}`}
         title={`${m.trades.killsTraded}/${m.trades.kills}`}
       >
         {ratePct(m.trades.killsTraded, m.trades.kills)}
       </td>
       <td
-        className={`table-cell text-right pr-4 tabular-nums ${dim}`}
+        className={`table-cell text-right pr-4 tabular-nums ${tone('deathTrade')}`}
         title={`${m.trades.deathsTraded}/${m.trades.deaths}`}
       >
         {ratePct(m.trades.deathsTraded, m.trades.deaths)}
@@ -645,7 +697,11 @@ function MapRow({
             {m.topComp.agents.map((a) => (
               <AgentIcon key={a} agent={a} size={20} />
             ))}
-            <span className="ml-1 text-xs text-valorant-muted tabular-nums">
+            <span
+              className={`ml-1 text-xs tabular-nums ${
+                tone('topComp') === GOLD ? GOLD : 'text-valorant-muted'
+              }`}
+            >
               {pct(m.topComp.wins, m.topComp.total)}
             </span>
           </div>

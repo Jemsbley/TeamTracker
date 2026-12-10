@@ -541,9 +541,9 @@ function AgentDetailRow({ a }: { a: AgentStat }) {
           </div>
         </div>
       </div>
-      <div className="flex items-start justify-between gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         {a.bestPlayer ? (
-          <div>
+          <div className="min-w-0">
             <div className="text-sm font-semibold uppercase tracking-wide text-valorant-muted">
               Best player
             </div>
@@ -566,23 +566,23 @@ function AgentDetailRow({ a }: { a: AgentStat }) {
           </div>
         )}
         {a.topPartners.length > 0 && (
-          <div className="ml-auto text-right">
+          <div className="ml-auto min-w-0 max-w-full text-right">
             <div className="text-sm font-semibold uppercase tracking-wide text-valorant-muted">
               Best duos
             </div>
-            <div className="flex items-center gap-5 flex-wrap justify-end">
+            <div className="flex flex-col items-end gap-1">
               {a.topPartners.map((p) => (
                 <div
                   key={p.agent}
-                  className="inline-flex items-center gap-2 text-lg whitespace-nowrap"
+                  className="flex max-w-full items-center gap-2 whitespace-nowrap"
                   title={`${a.agent} + ${p.agent}: ${p.wins}/${p.total}`}
                 >
-                  <AgentIcon agent={p.agent} size={36} />
-                  <span>{p.agent}</span>
-                  <span className="text-valorant-accent tabular-nums">
+                  <AgentIcon agent={p.agent} size={28} />
+                  <span className="min-w-0 truncate">{p.agent}</span>
+                  <span className="shrink-0 text-valorant-accent tabular-nums">
                     {pct(p.wins, p.total)}
                   </span>
-                  <span className="text-sm text-valorant-muted">
+                  <span className="shrink-0 text-sm text-valorant-muted tabular-nums">
                     ({p.wins}/{p.total})
                   </span>
                 </div>

@@ -30,6 +30,38 @@ const HOVER_PX = 8;
 const FACING_LEN = 48;
 const FACING_HEAD = 14;
 
+// "Color by time" ramp: bright red at 0s, through orange and yellow, to cool
+// blue at the latest point in view.
+const TIME_STOPS: Array<[number, [number, number, number]]> = [
+  [0, [255, 40, 40]],
+  [0.25, [255, 140, 30]],
+  [0.5, [240, 225, 60]],
+  [0.75, [70, 200, 230]],
+  [1, [45, 90, 255]],
+];
+
+/** Ramp color for t in 0..1. */
+function timeColor(t: number): [number, number, number] {
+  const x = Math.min(1, Math.max(0, t));
+  for (let i = 1; i < TIME_STOPS.length; i++) {
+    const [t1, c1] = TIME_STOPS[i];
+    if (x <= t1) {
+      const [t0, c0] = TIME_STOPS[i - 1];
+      const f = (x - t0) / (t1 - t0 || 1);
+      return [
+        Math.round(c0[0] + (c1[0] - c0[0]) * f),
+        Math.round(c0[1] + (c1[1] - c0[1]) * f),
+        Math.round(c0[2] + (c1[2] - c0[2]) * f),
+      ];
+    }
+  }
+  return TIME_STOPS[TIME_STOPS.length - 1][1];
+}
+
+const TIME_GRADIENT = `linear-gradient(to right, ${TIME_STOPS.map(
+  ([t, c]) => `rgb(${c.join(',')}) ${t * 100}%`
+).join(', ')})`;
+
 function formatRoundTime(ms: number): string {
   const total = Math.floor(ms / 1000);
   return `${Math.floor(total / 60)}:${(total % 60).toString().padStart(2, '0')}`;
@@ -62,6 +94,9 @@ type Props = {
   /** Events have been re-centered on the opponent (invertHeatmapEvents), so
    * each dot is an enemy and the black dot is our player. */
   inverted: boolean;
+  /** Color dots and heat by round time (red = 0s, blue = the latest point)
+   * instead of kill/death. Hovering still says which it was. */
+  colorByTime?: boolean;
 };
 
 export default function HeatmapCanvas({
@@ -73,6 +108,7 @@ export default function HeatmapCanvas({
   playerNames,
   gameInfo,
   inverted,
+  colorByTime = false,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -88,9 +124,15 @@ export default function HeatmapCanvas({
     () =>
       events.map((e) => {
         const { u, v } = gameToImageUV(e.x, e.y, mapDetails);
-        return { kind: e.kind, u, v };
+        return { kind: e.kind, u, v, time: e.roundTime };
       }),
     [events, mapDetails]
+  );
+
+  // The latest point in view sets the blue end of the time ramp.
+  const maxTime = useMemo(
+    () => points.reduce((m, p) => Math.max(m, p.time), 0),
+    [points]
   );
 
   // Drop a stale hover when the filtered set changes underneath it or the
@@ -124,7 +166,50 @@ export default function HeatmapCanvas({
 
     ctx.clearRect(0, 0, RES, RES);
 
-    if (heatmapEnabled) {
+    if (heatmapEnabled && colorByTime) {
+      // Density sets the opacity; the weighted average round time of the
+      // points under each pixel sets its color.
+      const weight = new Float32Array(RES * RES);
+      const timeSum = new Float32Array(RES * RES);
+      const span = maxTime || 1;
+      for (const p of points) {
+        const px = p.u * RES;
+        const py = p.v * RES;
+        const t = p.time / span;
+        const minX = Math.max(0, Math.floor(px - RADIUS));
+        const maxX = Math.min(RES - 1, Math.ceil(px + RADIUS));
+        const minY = Math.max(0, Math.floor(py - RADIUS));
+        const maxY = Math.min(RES - 1, Math.ceil(py + RADIUS));
+        for (let yy = minY; yy <= maxY; yy++) {
+          const rowBase = yy * RES;
+          const dy = yy + 0.5 - py;
+          for (let xx = minX; xx <= maxX; xx++) {
+            const dx = xx + 0.5 - px;
+            const d = Math.sqrt(dx * dx + dy * dy);
+            if (d > RADIUS) continue;
+            const w = Math.pow(1 - d / RADIUS, FALLOFF_POWER);
+            weight[rowBase + xx] += w;
+            timeSum[rowBase + xx] += w * t;
+          }
+        }
+      }
+      let maxW = 0;
+      for (let i = 0; i < weight.length; i++) if (weight[i] > maxW) maxW = weight[i];
+      if (maxW === 0) maxW = 1;
+      const imgData = ctx.createImageData(RES, RES);
+      const data = imgData.data;
+      for (let i = 0; i < weight.length; i++) {
+        const w = weight[i] / maxW;
+        if (w <= 0.0005) continue;
+        const [r, g, b] = timeColor(timeSum[i] / weight[i]);
+        const idx = i * 4;
+        data[idx] = r;
+        data[idx + 1] = g;
+        data[idx + 2] = b;
+        data[idx + 3] = Math.round(Math.pow(Math.min(1, w), GAMMA) * MAX_ALPHA * 255);
+      }
+      ctx.putImageData(imgData, 0, 0);
+    } else if (heatmapEnabled) {
       const grid = new Float32Array(RES * RES);
 
       for (const p of points) {
@@ -185,8 +270,9 @@ export default function HeatmapCanvas({
         const py = p.v * RES;
         ctx.beginPath();
         ctx.arc(px, py, DOT_RADIUS, 0, Math.PI * 2);
-        ctx.fillStyle =
-          p.kind === 'kill'
+        ctx.fillStyle = colorByTime
+          ? `rgba(${timeColor(p.time / (maxTime || 1)).join(',')},${pointsOpacity})`
+          : p.kind === 'kill'
             ? `rgba(140,255,140,${pointsOpacity})`
             : `rgba(255,140,140,${pointsOpacity})`;
         ctx.lineWidth = 1;
@@ -195,7 +281,7 @@ export default function HeatmapCanvas({
         ctx.stroke();
       }
     }
-  }, [points, heatmapEnabled, pointsOpacity]);
+  }, [points, heatmapEnabled, pointsOpacity, colorByTime, maxTime]);
 
   const hovered = hover ? events[hover.index] : null;
   const hoveredPoint = hover ? points[hover.index] : null;
@@ -244,6 +330,16 @@ export default function HeatmapCanvas({
         draggable={false}
       />
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+
+      {colorByTime && points.length > 0 && (
+        <div className="absolute left-3 bottom-3 pointer-events-none rounded-md bg-black/60 px-2 py-1.5 text-[11px] text-white">
+          <div className="w-40 h-2 rounded-full" style={{ background: TIME_GRADIENT }} />
+          <div className="mt-1 flex justify-between tabular-nums">
+            <span>0:00</span>
+            <span>{formatRoundTime(maxTime)}</span>
+          </div>
+        </div>
+      )}
 
       {hovered && hoveredPoint && (
         <svg

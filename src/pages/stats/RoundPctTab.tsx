@@ -17,6 +17,7 @@ import {
   type RoundPctFilters,
   type SideMode,
   type Tally,
+  type TradedMode,
 } from '../../utils/roundPct';
 import type { Game, Player, Series, ValorantMap } from '../../types';
 
@@ -49,6 +50,10 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
   const [firstSubject, setFirstSubject] = useQueryState(
     'rpFirstWho',
     parseAsString.withDefault('')
+  );
+  const [firstTraded, setFirstTraded] = useQueryState(
+    'rpTraded',
+    parseAsStringEnum<TradedMode>(['any', 'yes', 'no']).withDefault('any')
   );
   const [maps, setMaps] = useQueryState(
     'rpMaps',
@@ -104,6 +109,7 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
       firstEvent,
       // The subject is only meaningful alongside a first blood/death pick.
       firstSubject: firstEvent === 'any' ? '' : firstSubject,
+      firstTraded: firstEvent === 'any' ? 'any' : firstTraded,
       maps,
       plant,
       // Sites only narrow a "planted" query; a stale pick left in the URL
@@ -123,6 +129,7 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
       side,
       firstEvent,
       firstSubject,
+      firstTraded,
       maps,
       plant,
       plantSites,
@@ -150,6 +157,7 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
     side !== 'both' ||
     firstEvent !== 'any' ||
     firstSubject !== '' ||
+    firstTraded !== 'any' ||
     maps.length > 0 ||
     plant !== 'any' ||
     plantSites.length > 0 ||
@@ -164,6 +172,7 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
     setSide(null);
     setFirstEvent(null);
     setFirstSubject(null);
+    setFirstTraded(null);
     setMaps(null);
     setPlant(null);
     setPlantSites(null);
@@ -207,21 +216,150 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
             </button>
           </div>
 
-          <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-            <Field label="Side">
-              <Segmented
-                value={side}
-                onChange={setSide}
-                options={[
-                  { value: 'both', label: 'Both' },
-                  { value: 'Attack', label: 'Attack' },
-                  { value: 'Defense', label: 'Defense' },
-                ]}
-              />
-            </Field>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <FilterTile
+              label="Round"
+              active={
+                side !== 'both' ||
+                maps.length > 0 ||
+                plant !== 'any' ||
+                plantSites.length > 0 ||
+                xvxSet ||
+                alivePlayers.length > 0
+              }
+              onClear={() => {
+                setSide(null);
+                setMaps(null);
+                setPlant(null);
+                setPlantSites(null);
+                setAliveUs(null);
+                setAliveThem(null);
+                setAlivePlayers(null);
+              }}
+            >
+              <FilterRow label="Side" active={side !== 'both'} onClear={() => setSide(null)}>
+                <Segmented
+                  value={side}
+                  onChange={setSide}
+                  options={[
+                    { value: 'both', label: 'Both' },
+                    { value: 'Attack', label: 'Attack' },
+                    { value: 'Defense', label: 'Defense' },
+                  ]}
+                />
+              </FilterRow>
+              <FilterRow label="Maps" active={maps.length > 0} onClear={() => setMaps(null)}>
+                <MultiMapPicker
+                  className="w-full"
+                  values={maps}
+                  onChange={(next) => setMaps(next.length ? next : null)}
+                />
+              </FilterRow>
+              <FilterRow
+                label="Spike"
+                active={plant !== 'any' || plantSites.length > 0}
+                onClear={() => {
+                  setPlant(null);
+                  setPlantSites(null);
+                }}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <Segmented
+                    value={plant}
+                    onChange={setPlant}
+                    options={[
+                      { value: 'any', label: 'Any' },
+                      { value: 'yes', label: 'Planted' },
+                      { value: 'no', label: 'No plant' },
+                    ]}
+                  />
+                  <div className="flex items-center gap-1">
+                    {PLANT_SITES.map((s) => {
+                      const on = sitesEnabled && plantSites.includes(s);
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          disabled={!sitesEnabled}
+                          title={
+                            sitesEnabled
+                              ? `Spike planted on ${s}`
+                              : 'Pick "Planted" to filter by site'
+                          }
+                          onClick={() =>
+                            setPlantSites(
+                              on
+                                ? plantSites.filter((x) => x !== s)
+                                : [...plantSites, s].sort()
+                            )
+                          }
+                          className={`w-7 py-1 rounded text-sm font-semibold border transition-colors ${
+                            on
+                              ? 'bg-valorant-red text-white border-valorant-red'
+                              : 'bg-valorant-panel2/40 text-valorant-muted border-white/10'
+                          } ${
+                            sitesEnabled
+                              ? 'hover:text-white'
+                              : 'opacity-40 cursor-not-allowed'
+                          }`}
+                        >
+                          {s}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </FilterRow>
+              <FilterRow
+                label="XvX"
+                active={xvxSet || alivePlayers.length > 0}
+                onClear={() => {
+                  setAliveUs(null);
+                  setAliveThem(null);
+                  setAlivePlayers(null);
+                }}
+              >
+                <div className="flex items-center gap-2">
+                  <AliveSelect
+                    value={aliveUs}
+                    onChange={changeAliveUs}
+                    label="Our players alive"
+                  />
+                  <span className="text-sm font-semibold text-valorant-muted">v</span>
+                  <AliveSelect
+                    value={aliveThem}
+                    onChange={(next) => setAliveThem(next === 'X' ? null : next)}
+                    label="Their players alive"
+                  />
+                  <MultiSelect
+                    className="min-w-0 flex-1"
+                    values={alivePlayers}
+                    options={scopedPlayers.map((p) => ({ value: p.id, label: p.name }))}
+                    onChange={(next) =>
+                      setAlivePlayers(next.length ? next.slice(-alivePlayerCap) : null)
+                    }
+                    disabled={!xvxSet}
+                    emptyLabel="Any players"
+                    noun="players"
+                  />
+                </div>
+              </FilterRow>
+            </FilterTile>
 
-            <Field label="First blood / death">
-              <div className="flex flex-wrap items-center gap-2">
+            <FilterTile
+              label="First blood / death"
+              active={firstEvent !== 'any' || firstSubject !== '' || firstTraded !== 'any'}
+              onClear={() => {
+                setFirstEvent(null);
+                setFirstSubject(null);
+                setFirstTraded(null);
+              }}
+            >
+              <FilterRow
+                label="Event"
+                active={firstEvent !== 'any'}
+                onClear={() => setFirstEvent(null)}
+              >
                 <Segmented
                   value={firstEvent}
                   onChange={setFirstEvent}
@@ -231,128 +369,93 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
                     { value: 'fd', label: 'First death' },
                   ]}
                 />
+              </FilterRow>
+              <FilterRow
+                label="By"
+                active={firstSubject !== ''}
+                onClear={() => setFirstSubject(null)}
+              >
                 <SubjectPicker
-                  className="w-44"
+                  className="w-full"
                   values={firstSubject ? [firstSubject] : []}
                   onChange={(next) => setFirstSubject(next[0] ?? '')}
                   players={scopedPlayers}
                   disabled={firstEvent === 'any'}
                   emptyLabel="Anyone"
                 />
-              </div>
-            </Field>
-
-            <Field label="Maps">
-              <MultiMapPicker
-                values={maps}
-                onChange={(next) => setMaps(next.length ? next : null)}
-              />
-            </Field>
-
-            <Field label="Spike plant">
-              <div className="flex flex-wrap items-center gap-2">
-                <Segmented
-                  value={plant}
-                  onChange={setPlant}
-                  options={[
-                    { value: 'any', label: 'Any' },
-                    { value: 'yes', label: 'Planted' },
-                    { value: 'no', label: 'No plant' },
-                  ]}
-                />
-                <div className="flex items-center gap-1">
-                  {PLANT_SITES.map((s) => {
-                    const on = sitesEnabled && plantSites.includes(s);
-                    return (
-                      <button
-                        key={s}
-                        type="button"
-                        disabled={!sitesEnabled}
-                        title={
-                          sitesEnabled
-                            ? `Spike planted on ${s}`
-                            : 'Pick "Planted" to filter by site'
-                        }
-                        onClick={() =>
-                          setPlantSites(
-                            on
-                              ? plantSites.filter((x) => x !== s)
-                              : [...plantSites, s].sort()
-                          )
-                        }
-                        className={`w-8 py-1 rounded text-sm font-semibold border transition-colors ${
-                          on
-                            ? 'bg-valorant-red text-white border-valorant-red'
-                            : 'bg-valorant-panel2/40 text-valorant-muted border-white/10'
-                        } ${
-                          sitesEnabled
-                            ? 'hover:text-white'
-                            : 'opacity-40 cursor-not-allowed'
-                        }`}
-                      >
-                        {s}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </Field>
-
-            <Field label="Multikill by">
-              <SubjectPicker
-                className="w-44"
-                values={multikill ? [multikill] : []}
-                onChange={(next) => setMultikill(next[0] ?? '')}
-                players={scopedPlayers}
-                emptyLabel="Anyone"
-              />
-            </Field>
-
-            <SubjectField
-              label="Got a kill"
-              values={kills}
-              onChange={(next) => setKills(next.length ? next : null)}
-              players={scopedPlayers}
-            />
-            <SubjectField
-              label="Died"
-              values={deaths}
-              onChange={(next) => setDeaths(next.length ? next : null)}
-              players={scopedPlayers}
-            />
-            <SubjectField
-              label="Got an assist"
-              values={assists}
-              onChange={(next) => setAssists(next.length ? next : null)}
-              players={scopedPlayers}
-            />
-
-            <Field label="XvX">
-              <div className="flex items-center gap-2">
-                <AliveSelect
-                  value={aliveUs}
-                  onChange={changeAliveUs}
-                  label="Our players alive"
-                />
-                <span className="text-sm font-semibold text-valorant-muted">v</span>
-                <AliveSelect
-                  value={aliveThem}
-                  onChange={(next) => setAliveThem(next === 'X' ? null : next)}
-                  label="Their players alive"
-                />
-                <MultiSelect
-                  className="w-44"
-                  values={alivePlayers}
-                  options={scopedPlayers.map((p) => ({ value: p.id, label: p.name }))}
-                  onChange={(next) =>
-                    setAlivePlayers(next.length ? next.slice(-alivePlayerCap) : null)
+              </FilterRow>
+              <FilterRow
+                label="Traded"
+                active={firstTraded !== 'any'}
+                onClear={() => setFirstTraded(null)}
+              >
+                <div
+                  title={
+                    firstEvent === 'any'
+                      ? 'Pick First blood or First death to filter by trades'
+                      : firstEvent === 'fb'
+                        ? 'Whether they killed our first-blood player back within 5s'
+                        : 'Whether a teammate traded our first death within 5s'
                   }
-                  disabled={!xvxSet}
-                  emptyLabel="Any players"
-                  noun="players"
+                >
+                  <Segmented
+                    value={firstTraded}
+                    onChange={setFirstTraded}
+                    disabled={firstEvent === 'any'}
+                    options={[
+                      { value: 'any', label: 'Any' },
+                      { value: 'yes', label: 'Traded' },
+                      { value: 'no', label: 'Not traded' },
+                    ]}
+                  />
+                </div>
+              </FilterRow>
+            </FilterTile>
+
+            <FilterTile
+              label="Player actions"
+              active={
+                multikill !== '' || kills.length > 0 || deaths.length > 0 || assists.length > 0
+              }
+              onClear={() => {
+                setMultikill(null);
+                setKills(null);
+                setDeaths(null);
+                setAssists(null);
+              }}
+            >
+              <FilterRow
+                label="Multikill"
+                active={multikill !== ''}
+                onClear={() => setMultikill(null)}
+              >
+                <SubjectPicker
+                  className="w-full"
+                  values={multikill ? [multikill] : []}
+                  onChange={(next) => setMultikill(next[0] ?? '')}
+                  players={scopedPlayers}
+                  emptyLabel="Anyone"
                 />
-              </div>
-            </Field>
+              </FilterRow>
+              <SubjectRow
+                label="Got a kill"
+                values={kills}
+                onChange={(next) => setKills(next.length ? next : null)}
+                players={scopedPlayers}
+              />
+              <SubjectRow
+                label="Died"
+                values={deaths}
+                onChange={(next) => setDeaths(next.length ? next : null)}
+                players={scopedPlayers}
+              />
+              <SubjectRow
+                label="Assist"
+                values={assists}
+                onChange={(next) => setAssists(next.length ? next : null)}
+                players={scopedPlayers}
+              />
+            </FilterTile>
           </div>
         </div>
       </div>
@@ -404,8 +507,8 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
             {result.gamesWithoutDetail > 0
               ? `${result.gamesWithoutDetail} of ${
                   result.gamesConsidered + result.gamesWithoutDetail
-                } maps were skipped — kill, death, assist, multikill, plant-site, and XvX filters need the round-by-round detail that only tracker.gg imports carry.`
-              : 'Kill, death, assist, multikill, plant-site, and XvX filters read the round-by-round detail from each map’s tracker.gg import.'}
+                } maps were skipped — traded, kill, death, assist, multikill, plant-site, and XvX filters need the round-by-round detail that only tracker.gg imports carry.`
+              : 'Traded, kill, death, assist, multikill, plant-site, and XvX filters read the round-by-round detail from each map’s tracker.gg import.'}
           </p>
         )}
       </div>
@@ -441,20 +544,93 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+/** A group of related circumstances in one box. The border lights up while
+ * any of them narrows the pool, with a × to clear the whole group. */
+function FilterTile({
+  label,
+  active,
+  onClear,
+  children,
+}: {
+  label: string;
+  active: boolean;
+  onClear: () => void;
+  children: React.ReactNode;
+}) {
   return (
-    <div>
-      <div className="text-xs uppercase tracking-wider text-valorant-muted mb-1">
-        {label}
+    <div
+      className={`rounded-lg border p-3 transition-colors ${
+        active
+          ? 'border-valorant-red/60 bg-valorant-red/5'
+          : 'border-white/10 bg-valorant-panel2/30'
+      }`}
+    >
+      <div className="mb-2.5 flex h-4 items-center justify-between gap-2">
+        <span
+          className={`text-xs font-semibold uppercase tracking-wider ${
+            active ? 'text-white' : 'text-valorant-muted'
+          }`}
+        >
+          {label}
+        </span>
+        {active && (
+          <button
+            type="button"
+            onClick={onClear}
+            title={`Clear ${label.toLowerCase()}`}
+            aria-label={`Clear ${label.toLowerCase()}`}
+            className="text-xs text-valorant-muted hover:text-white"
+          >
+            Clear
+          </button>
+        )}
       </div>
-      {children}
+      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+        {children}
+      </div>
     </div>
   );
 }
 
-/** A multi-select subject filter. Picks are named in the picker's own button,
- * so the field is always exactly one control tall. */
-function SubjectField({
+/** One circumstance inside a FilterTile: a short label on the left (white,
+ * with a × to clear it, while it's set) and its control on the right. */
+function FilterRow({
+  label,
+  active,
+  onClear,
+  children,
+}: {
+  label: string;
+  active: boolean;
+  onClear: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      <div className="flex items-center gap-1 min-w-0">
+        <span className={`text-sm truncate ${active ? 'text-white' : 'text-valorant-muted'}`}>
+          {label}
+        </span>
+        {active && (
+          <button
+            type="button"
+            onClick={onClear}
+            title={`Clear ${label.toLowerCase()}`}
+            aria-label={`Clear ${label.toLowerCase()}`}
+            className="text-sm leading-none text-valorant-muted hover:text-white"
+          >
+            ×
+          </button>
+        )}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </>
+  );
+}
+
+/** A multi-select subject row. Picks are named in the picker's own button,
+ * so the row is always exactly one control tall. */
+function SubjectRow({
   label,
   values,
   onChange,
@@ -466,16 +642,16 @@ function SubjectField({
   players: Player[];
 }) {
   return (
-    <Field label={label}>
+    <FilterRow label={label} active={values.length > 0} onClear={() => onChange([])}>
       <SubjectPicker
-        className="w-44"
+        className="w-full"
         values={values}
         onChange={onChange}
         players={players}
         multi
         emptyLabel="Anyone"
       />
-    </Field>
+    </FilterRow>
   );
 }
 
@@ -510,22 +686,29 @@ function Segmented<T extends string>({
   value,
   onChange,
   options,
+  disabled,
 }: {
   value: T;
   onChange: (v: T) => void;
   options: { value: T; label: string }[];
+  disabled?: boolean;
 }) {
   return (
-    <div className="inline-flex rounded overflow-hidden border border-white/10">
+    <div
+      className={`inline-flex rounded overflow-hidden border border-white/10 ${
+        disabled ? 'opacity-40' : ''
+      }`}
+    >
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          disabled={disabled}
           onClick={() => onChange(o.value)}
-          className={`px-2 py-1 whitespace-nowrap text-sm ${
-            value === o.value
+          className={`px-2 py-1 whitespace-nowrap text-sm disabled:cursor-not-allowed ${
+            value === o.value && !disabled
               ? 'bg-valorant-red text-white'
-              : 'bg-valorant-panel2/40 text-valorant-muted hover:text-white'
+              : 'bg-valorant-panel2/40 text-valorant-muted enabled:hover:text-white'
           }`}
         >
           {o.label}

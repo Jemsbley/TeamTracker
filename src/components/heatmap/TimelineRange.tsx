@@ -31,6 +31,7 @@ export default function TimelineRange({
   max,
   onChangeStart,
   onChangeEnd,
+  disabled = false,
 }: {
   start: number;
   end: number;
@@ -38,13 +39,18 @@ export default function TimelineRange({
   max: number;
   onChangeStart: (v: number) => void;
   onChangeEnd: (v: number) => void;
+  /** Greyed out and locked (thumbs don't respond). */
+  disabled?: boolean;
 }) {
   const span = max - min || 1;
   const startPct = ((start - min) / span) * 100;
   const endPct = ((end - min) / span) * 100;
   const mid = min + span / 2;
   return (
-    <div className="relative flex-1 h-3.5">
+    <div
+      className={`relative flex-1 h-3.5 ${disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
+      title={disabled ? 'Round time is locked to the full round while coloring by time' : undefined}
+    >
       <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-valorant-panel2" />
       <div
         className="absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-valorant-red"
@@ -56,6 +62,7 @@ export default function TimelineRange({
         max={max}
         step={1}
         value={start}
+        disabled={disabled}
         onChange={(e) => onChangeStart(Math.min(Number(e.target.value), end))}
         className={RANGE_THUMB_CLASS}
         style={{ zIndex: start > mid ? 5 : 3 }}
@@ -66,6 +73,7 @@ export default function TimelineRange({
         max={max}
         step={1}
         value={end}
+        disabled={disabled}
         onChange={(e) => onChangeEnd(Math.max(Number(e.target.value), start))}
         className={RANGE_THUMB_CLASS}
         style={{ zIndex: end > mid ? 3 : 5 }}

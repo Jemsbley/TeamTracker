@@ -746,9 +746,12 @@ function ScoutHeatmap({
     'hend',
     parseAsFloat.withDefault(TIMELINE_MAX_SECONDS)
   );
+  const [byTime, setByTime] = useQueryState('hbytime', parseAsBoolean.withDefault(false));
+  // Coloring by time shows the whole round, so the time window is ignored
+  // (and shown as full) while it's on; the saved window comes back after.
   const clampTime = (t: number) => Math.min(TIMELINE_MAX_SECONDS, Math.max(0, t));
-  const timeStart = clampTime(roundStart);
-  const timeEnd = clampTime(roundEnd);
+  const timeStart = byTime ? 0 : clampTime(roundStart);
+  const timeEnd = byTime ? TIMELINE_MAX_SECONDS : clampTime(roundEnd);
   // Same display modes as the Heatmap page: points over the heatmap at 50%,
   // or points alone at full opacity.
   const [showPoints, setShowPoints] = useState(false);
@@ -775,11 +778,12 @@ function ScoutHeatmap({
         if (plant === 'post' && !e.afterPlant) return false;
         if (activeSites.length > 0 && !(e.plantSite && activeSites.includes(e.plantSite)))
           return false;
-        if (e.roundTime < timeStart * 1000 || e.roundTime > timeEnd * 1000) return false;
+        if (!byTime && (e.roundTime < timeStart * 1000 || e.roundTime > timeEnd * 1000))
+          return false;
         return true;
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [events, player, side, plant, activeSites.join(), timeStart, timeEnd]
+    [events, player, side, plant, activeSites.join(), timeStart, timeEnd, byTime]
   );
   const playerNames = useMemo(() => {
     const out = new Map<string, string>();
@@ -827,6 +831,8 @@ function ScoutHeatmap({
       onShowPoints={setShowPoints}
       justPoints={justPoints}
       onJustPoints={setJustPoints}
+      byTime={byTime}
+      onByTime={(v) => setByTime(v || null)}
       playerNames={playerNames}
       gameInfo={gameInfo}
       note={
@@ -858,6 +864,8 @@ function HeatmapView({
   onShowPoints,
   justPoints,
   onJustPoints,
+  byTime = false,
+  onByTime = () => {},
   playerNames,
   gameInfo,
   note,
@@ -880,6 +888,9 @@ function HeatmapView({
   onShowPoints: (v: boolean) => void;
   justPoints: boolean;
   onJustPoints: (v: boolean) => void;
+  /** Color by round time instead of kill/death; locks the time window. */
+  byTime?: boolean;
+  onByTime?: (v: boolean) => void;
   playerNames: ReadonlyMap<string, string>;
   gameInfo: ReadonlyMap<string, { date: string; series: string }>;
   note?: string;
@@ -898,6 +909,7 @@ function HeatmapView({
             playerNames={playerNames}
             gameInfo={gameInfo}
             inverted={false}
+            colorByTime={byTime}
           />
         </div>
       </div>
@@ -948,6 +960,7 @@ function HeatmapView({
               max={TIMELINE_MAX_SECONDS}
               onChangeStart={onTimeStart}
               onChangeEnd={onTimeEnd}
+              disabled={byTime}
             />
             <span className="text-xs text-valorant-muted tabular-nums w-8 text-right">
               {formatTime(timeEnd)}
@@ -974,6 +987,20 @@ function HeatmapView({
               />
               Just points
             </label>
+            <div className="flex items-center gap-1.5">
+              <label className="flex items-center gap-2 text-sm text-valorant-accent whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={byTime}
+                  onChange={(e) => onByTime(e.target.checked)}
+                />
+                Color by time
+              </label>
+              <HelpTip>
+                Colors each point and the heat by when it happened in the round: bright red at 0:00,
+                cool blue at the latest point shown. Hover a point to see if it was a kill or death.
+              </HelpTip>
+            </div>
           </div>
         </div>
         {note && <div className="text-xs text-valorant-muted">{note}</div>}

@@ -63,16 +63,7 @@ export function computeTrades(
   for (const list of byRound.values()) {
     list.sort((a, b) => a.t - b.t);
     list.forEach((k, i) => {
-      const victimTeam = teamOf(k.victim);
-      let traded = false;
-      for (let j = i + 1; j < list.length; j++) {
-        const n = list[j];
-        if (n.t - k.t > TRADE_WINDOW_MS) break;
-        if (n.victim === k.killer && teamOf(n.killer) === victimTeam) {
-          traded = true;
-          break;
-        }
-      }
+      const traded = isTraded(list, i, teamOf);
       const killer = of(k.killer);
       const victim = of(k.victim);
       killer.kills += 1;
@@ -92,6 +83,39 @@ export function computeTrades(
     });
   }
   return out;
+}
+
+/** Whether `list[i]` was traded: the victim's team killed the killer within
+ * the window. `list` is one round's enemy kills, sorted by time. */
+function isTraded(
+  list: TimelineKill[],
+  i: number,
+  teamOf: (id: string) => string | undefined
+): boolean {
+  const k = list[i];
+  const victimTeam = teamOf(k.victim);
+  for (let j = i + 1; j < list.length; j++) {
+    const n = list[j];
+    if (n.t - k.t > TRADE_WINDOW_MS) break;
+    if (n.victim === k.killer && teamOf(n.killer) === victimTeam) return true;
+  }
+  return false;
+}
+
+/** Whether one round's opening kill was traded, or undefined if the round
+ * has no enemy kill. Same rules as computeTrades. */
+export function openerTraded(
+  roundKills: TimelineKill[],
+  teamOf: (id: string) => string | undefined
+): boolean | undefined {
+  const list = roundKills
+    .filter((k) => {
+      const kt = teamOf(k.killer);
+      const vt = teamOf(k.victim);
+      return kt && vt && kt !== vt;
+    })
+    .sort((a, b) => a.t - b.t);
+  return list.length > 0 ? isTraded(list, 0, teamOf) : undefined;
 }
 
 export function addTrades(a: TradeCounts, b: TradeCounts): TradeCounts {
