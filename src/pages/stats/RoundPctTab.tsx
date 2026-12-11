@@ -319,7 +319,7 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
                   setAlivePlayers(null);
                 }}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <AliveSelect
                     value={aliveUs}
                     onChange={changeAliveUs}
@@ -332,7 +332,7 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
                     label="Their players alive"
                   />
                   <MultiSelect
-                    className="min-w-0 flex-1"
+                    className="min-w-[8rem] flex-1"
                     values={alivePlayers}
                     options={scopedPlayers.map((p) => ({ value: p.id, label: p.name }))}
                     onChange={(next) =>
@@ -518,19 +518,19 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
           <h3 className="font-semibold">By map</h3>
           <div className="space-y-1">
             {result.byMap.map(({ map, tally }) => (
-              <div key={map} className="flex items-center gap-3">
+              <div key={map} className="flex items-center gap-2 sm:gap-3">
                 <MapIcon map={map} width={40} height={24} />
-                <span className="w-20 shrink-0 truncate text-sm font-medium">{map}</span>
-                <div className="relative h-2 flex-1 min-w-[60px] rounded bg-white/10 overflow-hidden">
+                <span className="w-16 sm:w-20 shrink-0 truncate text-sm font-medium">{map}</span>
+                <div className="relative h-2 flex-1 min-w-[40px] sm:min-w-[60px] rounded bg-white/10 overflow-hidden">
                   <div
                     className="absolute inset-y-0 left-0 bg-valorant-red/70"
                     style={{ width: `${(tally.wins / tally.total) * 100}%` }}
                   />
                 </div>
-                <span className="w-12 shrink-0 text-right text-sm font-semibold tabular-nums">
+                <span className="w-10 sm:w-12 shrink-0 text-right text-sm font-semibold tabular-nums">
                   {pct(tally.wins, tally.total)}
                 </span>
-                <span className="w-16 shrink-0 text-right text-xs text-valorant-muted tabular-nums">
+                <span className="w-14 sm:w-16 shrink-0 text-right text-xs text-valorant-muted tabular-nums">
                   {tally.wins}/{tally.total}
                 </span>
               </div>
@@ -585,7 +585,7 @@ function FilterTile({
           </button>
         )}
       </div>
-      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+      <div className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-x-2 sm:grid-cols-[5.5rem_minmax(0,1fr)] sm:gap-x-3 items-center gap-y-2">
         {children}
       </div>
     </div>
@@ -695,7 +695,7 @@ function Segmented<T extends string>({
 }) {
   return (
     <div
-      className={`inline-flex rounded overflow-hidden border border-white/10 ${
+      className={`inline-flex flex-wrap max-w-full rounded overflow-hidden border border-white/10 ${
         disabled ? 'opacity-40' : ''
       }`}
     >
@@ -778,20 +778,25 @@ function MatchedRounds({
             className="flex items-center gap-3 px-4 py-2 hover:bg-valorant-panel2/40"
           >
             <MapIcon map={game.map} width={56} height={32} />
-            <span className="font-medium w-24 truncate">{game.map}</span>
-            <span className="text-sm text-valorant-muted truncate flex-1">
-              vs. {seriesById.get(game.seriesId)?.opponent ?? '?'}
-            </span>
-            <span
-              className="text-xs text-valorant-muted truncate max-w-[40%]"
-              title={`Rounds ${rounds.join(', ')}`}
-            >
-              R{rounds.join(', ')}
-            </span>
-            <span className="tabular-nums font-semibold w-14 text-right">
+            {/* Phones: map, opponent and rounds stack; sm+: one row. */}
+            <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+              <div className="font-medium sm:w-24 sm:shrink-0 truncate">{game.map}</div>
+              <div className="text-sm text-valorant-muted truncate sm:flex-1">
+                vs. {seriesById.get(game.seriesId)?.opponent ?? '?'}
+              </div>
+              <div
+                className="text-xs text-valorant-muted truncate sm:max-w-[40%]"
+                title={`Rounds ${rounds.join(', ')}`}
+              >
+                R{rounds.join(', ')}
+              </div>
+            </div>
+            <span className="shrink-0 whitespace-nowrap tabular-nums font-semibold w-14 text-right">
               {wins}/{rounds.length}
             </span>
-            <span className="text-xs text-valorant-muted w-24 text-right">{game.date}</span>
+            <span className="shrink-0 whitespace-nowrap text-xs text-valorant-muted w-20 sm:w-24 text-right">
+              {game.date}
+            </span>
           </Link>
         ))}
       </div>

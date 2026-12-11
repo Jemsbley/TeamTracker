@@ -253,28 +253,28 @@ export default function SeriesListPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <div className="text-lg font-semibold">vs. {s.opponent}</div>
                     {rosters.length > 1 && (
-                      <span className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-valorant-panel2 text-valorant-accent">
+                      <span className="whitespace-nowrap text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-valorant-panel2 text-valorant-accent">
                         {rosterById(s.rosterId)}
                       </span>
                     )}
                     {s.format && (
-                      <span className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/5 text-valorant-muted">
+                      <span className="whitespace-nowrap text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/5 text-valorant-muted">
                         {s.format}
                       </span>
                     )}
                     {status.kind === 'won' && (
-                      <span className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-green-500/20 text-green-200">
+                      <span className="whitespace-nowrap text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-green-500/20 text-green-200">
                         Won {status.mapsFor}–{status.mapsAgainst}
                       </span>
                     )}
                     {status.kind === 'lost' && (
-                      <span className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-red-500/20 text-red-200">
+                      <span className="whitespace-nowrap text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-red-500/20 text-red-200">
                         Lost {status.mapsFor}–{status.mapsAgainst}
                       </span>
                     )}
                     {status.kind === 'in_progress' &&
                       status.mapsFor + status.mapsAgainst > 0 && (
-                        <span className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-yellow-500/15 text-yellow-200">
+                        <span className="whitespace-nowrap text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-yellow-500/15 text-yellow-200">
                           {status.mapsFor}–{status.mapsAgainst}
                         </span>
                       )}
@@ -405,7 +405,7 @@ function VetoTile({
               </span>
               {score && (
                 <span
-                  className={`tabular-nums font-semibold ${
+                  className={`shrink-0 whitespace-nowrap tabular-nums font-semibold ${
                     win === 'win'
                       ? 'text-green-300'
                       : win === 'loss'
@@ -467,7 +467,7 @@ function PlayedTile({
           </span>
           {score && (
             <span
-              className={`tabular-nums font-semibold ${
+              className={`shrink-0 whitespace-nowrap tabular-nums font-semibold ${
                 win === 'win'
                   ? 'text-green-300'
                   : win === 'loss'

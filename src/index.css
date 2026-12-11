@@ -5,6 +5,45 @@
 html, body, #root { height: 100%; }
 body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 
+/* Header nav strip: scrolls sideways on narrow screens with no visible
+   scrollbar; AppHeader sets data-fade-* to fade an edge that has more links
+   past it. */
+.nav-scroll {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  --fade-start: 0px;
+  --fade-end: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+}
+.nav-scroll::-webkit-scrollbar { display: none; }
+
+
+.nav-scroll[data-fade-start='true'] { --fade-start: 28px; }
+.nav-scroll[data-fade-end='true'] { --fade-end: 28px; }
+
+/* Phones: iOS Safari zooms the page when a field under 16px is focused, so
+   form fields get 16px text below the sm breakpoint. */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@layer utilities {
+  /* A row of controls that scrolls sideways instead of overflowing the page
+     when it doesn't fit (phones). Scrollbar hidden. Works with variants,
+     e.g. max-sm:scroll-row. */
+  .scroll-row {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .scroll-row::-webkit-scrollbar { display: none; }
+  .scroll-row > * { flex-shrink: 0; }
+}
+
 @layer components {
   .btn {
     @apply inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-semibold transition-colors;

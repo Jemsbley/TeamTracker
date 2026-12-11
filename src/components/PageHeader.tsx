@@ -34,7 +34,7 @@ export default function PageHeader({
     <div className="flex flex-wrap items-stretch gap-4">
       <div
         className={`card bg-valorant-panel2 border-4 border-valorant-red/50 flex flex-col justify-center ${
-          titleGrow ? 'flex-1 min-w-[240px]' : 'w-[300px] shrink-0'
+          titleGrow ? 'flex-1 min-w-[240px]' : 'w-full sm:w-[300px] shrink-0'
         }`}
       >
         <h2 className="text-2xl md:text-3xl font-extrabold text-white leading-tight">
@@ -47,7 +47,10 @@ export default function PageHeader({
       {boxes.map((box, i) => {
         const grow = isValidElement(box) && !!box.props['data-grow'];
         return (
-          <div key={i} className={`card ${grow ? 'flex-1 min-w-[240px]' : 'shrink-0'}`}>
+          <div
+            key={i}
+            className={`card max-w-full ${grow ? 'flex-1 min-w-[240px]' : 'shrink-0'}`}
+          >
             {box}
           </div>
         );

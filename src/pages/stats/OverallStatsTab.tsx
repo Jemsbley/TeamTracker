@@ -183,13 +183,17 @@ function RecentMaps({ games, series }: { games: Game[]; series: Series[] }) {
               className="flex items-center gap-3 px-4 py-2 hover:bg-valorant-panel2/40"
             >
               <MapIcon map={g.map} width={56} height={32} />
-              <span className="font-medium w-24 truncate">{g.map}</span>
-              <span className="text-sm text-valorant-muted truncate flex-1">
-                vs. {ser?.opponent ?? '?'}
-              </span>
+              {/* Phones: opponent stacks under the map name so it isn't
+                  squeezed out; sm+: one row. */}
+              <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+                <div className="font-medium sm:w-24 sm:shrink-0 truncate">{g.map}</div>
+                <div className="text-sm text-valorant-muted truncate sm:flex-1">
+                  vs. {ser?.opponent ?? '?'}
+                </div>
+              </div>
               {score && (
                 <span
-                  className={`tabular-nums font-semibold ${
+                  className={`shrink-0 whitespace-nowrap tabular-nums font-semibold ${
                     win === 'win'
                       ? 'text-green-300'
                       : win === 'loss'
@@ -200,7 +204,7 @@ function RecentMaps({ games, series }: { games: Game[]; series: Series[] }) {
                   {score[0]}–{score[1]}
                 </span>
               )}
-              <span className="text-xs text-valorant-muted w-24 text-right">
+              <span className="shrink-0 text-xs text-valorant-muted w-20 sm:w-24 text-right">
                 {g.date}
               </span>
             </Link>

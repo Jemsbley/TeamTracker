@@ -171,17 +171,17 @@ export default function SeriesDetailPage() {
             </Link>
             <div className="flex items-center gap-2 flex-wrap mt-1">
               {status.kind === 'won' && (
-                <span className="text-xs uppercase tracking-wider px-2 py-0.5 rounded bg-green-500/20 text-green-200">
+                <span className="whitespace-nowrap text-xs uppercase tracking-wider px-2 py-0.5 rounded bg-green-500/20 text-green-200">
                   Series won {status.mapsFor}–{status.mapsAgainst}
                 </span>
               )}
               {status.kind === 'lost' && (
-                <span className="text-xs uppercase tracking-wider px-2 py-0.5 rounded bg-red-500/20 text-red-200">
+                <span className="whitespace-nowrap text-xs uppercase tracking-wider px-2 py-0.5 rounded bg-red-500/20 text-red-200">
                   Series lost {status.mapsFor}–{status.mapsAgainst}
                 </span>
               )}
               {status.kind === 'in_progress' && (
-                <span className="text-xs uppercase tracking-wider px-2 py-0.5 rounded bg-yellow-500/15 text-yellow-200">
+                <span className="whitespace-nowrap text-xs uppercase tracking-wider px-2 py-0.5 rounded bg-yellow-500/15 text-yellow-200">
                   {status.mapsFor}–{status.mapsAgainst} · first to {status.toWin}
                 </span>
               )}
@@ -201,7 +201,7 @@ export default function SeriesDetailPage() {
                 <span className="text-yellow-200 font-medium">
                   {seriesMvpName}
                 </span>{' '}
-                <span className="text-xs uppercase tracking-wider px-1 py-0.5 rounded bg-yellow-500/20 text-yellow-200 ml-1">
+                <span className="whitespace-nowrap text-xs uppercase tracking-wider px-1 py-0.5 rounded bg-yellow-500/20 text-yellow-200 ml-1">
                   MVP
                 </span>
               </div>
@@ -209,7 +209,7 @@ export default function SeriesDetailPage() {
           </>
         }
       >
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <div>
             <label className="label">Format</label>
             <div
@@ -277,9 +277,9 @@ export default function SeriesDetailPage() {
         <div className="space-y-3">
           <div className="flex items-end justify-between gap-3 flex-wrap">
             <h3 className="font-semibold">Stats</h3>
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1 max-w-full">
               <label className="label mb-0">Compare to</label>
-              <div className="inline-flex rounded overflow-hidden border border-white/10">
+              <div className="scroll-row inline-flex max-w-full rounded border border-white/10">
                 {COMPARE_OPTIONS.map((o) => (
                   <button
                     key={o.key}
@@ -407,7 +407,7 @@ function PresetSlot({
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs text-valorant-muted">Map {index + 1}</span>
           <h4 className="font-semibold text-lg">{preset.map}</h4>
-          <span className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/5 text-valorant-muted">
+          <span className="whitespace-nowrap text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/5 text-valorant-muted">
             {preset.pickedBy === null ? 'Decider' : 'Pick'}
           </span>
         </div>
@@ -492,7 +492,7 @@ function GameSlot({
             )}
             {finalScore && (
               <span
-                className={`tabular-nums font-semibold ${
+                className={`shrink-0 whitespace-nowrap tabular-nums font-semibold ${
                   win === 'win'
                     ? 'text-green-300'
                     : win === 'loss'

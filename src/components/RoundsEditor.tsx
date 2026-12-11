@@ -98,14 +98,18 @@ export default function RoundsEditor({
   const renderHalf = (start: number, length: number, title: string) => {
     if (length <= 0) return null;
     return (
-      <div>
+      <div className="min-w-0">
         <h4 className="text-xs uppercase tracking-wider text-valorant-muted mb-2">
           {title}
         </h4>
-        <div className="space-y-1">
-          {Array.from({ length }, (_, k) => start + k).map((idx) =>
-            renderRow(idx)
-          )}
+        {/* Too narrow for a full row (phones): the half's rows scroll
+            sideways together rather than each on its own. */}
+        <div className="overflow-x-auto">
+          <div className="space-y-1 min-w-max">
+            {Array.from({ length }, (_, k) => start + k).map((idx) =>
+              renderRow(idx)
+            )}
+          </div>
         </div>
       </div>
     );
@@ -320,7 +324,7 @@ export default function RoundsEditor({
   );
 
   return (
-    <div className="grid md:grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {renderHalf(0, half1Length, `Half 1 · ${startingSide}`)}
       {renderHalf(
         HALF_LENGTH,
@@ -328,19 +332,21 @@ export default function RoundsEditor({
         `Half 2 · ${startingSide === 'Attack' ? 'Defense' : 'Attack'}`
       )}
       {otCount > 0 && (
-        <div className="md:col-span-2">
+        <div className="md:col-span-2 min-w-0">
           <h4 className="text-xs uppercase tracking-wider text-valorant-muted mb-2">
             Overtime ({otCount} {otCount === 1 ? 'round' : 'rounds'})
           </h4>
-          <div className="space-y-1">
-            {Array.from({ length: otCount }, (_, k) =>
-              renderRow(HALF_LENGTH * 2 + k)
-            )}
+          <div className="overflow-x-auto">
+            <div className="space-y-1 min-w-max">
+              {Array.from({ length: otCount }, (_, k) =>
+                renderRow(HALF_LENGTH * 2 + k)
+              )}
+            </div>
           </div>
         </div>
       )}
       {showOtControls && (
-        <div className="md:col-span-2 flex gap-2">
+        <div className="md:col-span-2 flex flex-wrap gap-2">
           <button type="button" className="btn-ghost" onClick={addOt}>
             + Add OT round (pair)
           </button>

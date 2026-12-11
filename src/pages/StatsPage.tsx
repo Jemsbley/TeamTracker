@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import {
   parseAsArrayOf,
   parseAsBoolean,
@@ -11,6 +11,7 @@ import GettingStarted from '../components/GettingStarted';
 import MapPicker from '../components/MapPicker';
 import MultiAgentPicker from '../components/MultiAgentPicker';
 import PageHeader from '../components/PageHeader';
+import { useKeepActiveInView } from '../components/useKeepActiveInView';
 import { MAPS } from '../constants';
 import { useStore } from '../store';
 import { ALL_ROSTERS, resolveRosterFilter } from '../utils/rosters';
@@ -80,6 +81,9 @@ export default function StatsPage() {
     'tab',
     parseAsStringEnum<TabKey>(TAB_KEYS).withDefault('overall')
   );
+  // Phones scroll the tab row sideways; keep the selected tab visible.
+  const tabStripRef = useRef<HTMLDivElement>(null);
+  useKeepActiveInView(tabStripRef, '[aria-pressed="true"]', tab);
   const [startDate, setStartDate] = useQueryState('start', parseAsString);
   const [endDate, setEndDate] = useQueryState('end', parseAsString);
 
@@ -261,13 +265,17 @@ export default function StatsPage() {
       </PageHeader>
 
       <div className="card stats-shell space-y-4">
-        <div className="flex flex-wrap gap-1 border-b border-white/10">
+        <div
+          ref={tabStripRef}
+          className="flex sm:flex-wrap gap-1 border-b border-white/10 max-sm:scroll-row"
+        >
           {TABS.map((t) => (
             <button
               key={t.key}
               type="button"
+              aria-pressed={tab === t.key}
               onClick={() => setTab(t.key)}
-              className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+              className={`whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 sm:-mb-px transition-colors ${
                 tab === t.key
                   ? 'border-valorant-red text-white'
                   : 'border-transparent text-valorant-muted hover:text-white'

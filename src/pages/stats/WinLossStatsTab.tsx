@@ -356,20 +356,23 @@ function RankedMaps({
                 #{idx + 1}
               </span>
               <MapIcon map={g.map} width={56} height={32} />
-              <span className="font-medium w-24 truncate">{g.map}</span>
-              <span className="text-sm text-valorant-muted truncate flex-1">
-                vs. {ser?.opponent ?? '?'} · {g.date}
-              </span>
+              {/* Phones: opponent stacks under the map name; sm+: one row. */}
+              <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+                <div className="font-medium sm:w-24 sm:shrink-0 truncate">{g.map}</div>
+                <div className="text-sm text-valorant-muted truncate sm:flex-1">
+                  vs. {ser?.opponent ?? '?'} · {g.date}
+                </div>
+              </div>
               {sc && (
                 <span
-                  className={`tabular-nums font-semibold ${
+                  className={`shrink-0 whitespace-nowrap tabular-nums font-semibold ${
                     outcome === 'W' ? 'text-green-300' : 'text-red-300'
                   }`}
                 >
                   {sc[0]}–{sc[1]}
                 </span>
               )}
-              <span className="text-xs text-valorant-muted w-20 text-right tabular-nums">
+              <span className="shrink-0 whitespace-nowrap text-xs text-valorant-muted w-20 text-right tabular-nums">
                 avg rank {avgRank.toFixed(1)}
               </span>
             </Link>
@@ -427,25 +430,28 @@ function RankedSeries({
               <span className="text-xs text-valorant-muted w-6 tabular-nums">
                 #{idx + 1}
               </span>
-              <span className="font-medium truncate w-40">
-                vs. {s.opponent}
-              </span>
-              <span className="text-xs text-valorant-muted w-24">
-                {s.date}
-              </span>
-              <span className="flex items-center gap-1 flex-1 overflow-hidden">
-                {maps.map((m, i) => (
-                  <MapIcon key={i} map={m} width={36} height={20} />
-                ))}
-              </span>
+              {/* Phones: name, date and maps stack; sm+: one row. */}
+              <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+                <div className="font-medium truncate sm:w-40 sm:shrink-0">
+                  vs. {s.opponent}
+                </div>
+                <div className="text-xs text-valorant-muted sm:w-24 sm:shrink-0">
+                  {s.date}
+                </div>
+                <div className="flex items-center gap-1 sm:flex-1 overflow-hidden mt-1 sm:mt-0">
+                  {maps.map((m, i) => (
+                    <MapIcon key={i} map={m} width={36} height={20} />
+                  ))}
+                </div>
+              </div>
               <span
-                className={`tabular-nums font-semibold ${
+                className={`shrink-0 whitespace-nowrap tabular-nums font-semibold ${
                   outcome === 'W' ? 'text-green-300' : 'text-red-300'
                 }`}
               >
                 {w}–{l}
               </span>
-              <span className="text-xs text-valorant-muted w-20 text-right tabular-nums">
+              <span className="shrink-0 whitespace-nowrap text-xs text-valorant-muted w-20 text-right tabular-nums">
                 avg rank {avgRank.toFixed(1)}
               </span>
             </Link>

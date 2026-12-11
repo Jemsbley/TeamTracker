@@ -23,6 +23,17 @@ export function formatReleaseDate(iso: string): string {
 // Newest first.
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.6.0',
+    date: '2026-12-09',
+    title: 'Works on phones',
+    changes: [
+      'The site now fits a phone screen: pages stack into one tall column instead of shrinking to fit, so no more pinch-zooming',
+      'On phones the top bar splits into two rows, with the page links on a strip you swipe sideways. The page you are on stays scrolled into view',
+      'Stats tabs, scoreboards, wide tables, round-by-round rows and the Examine closer round timeline (now with much bigger buttons) swipe sideways on phones',
+      'Round% filters and map lists are tightened to fit a phone, scores always stay on one line, and tapping a text box on an iPhone no longer zooms the page in',
+    ],
+  },
+  {
     version: '1.5.0',
     date: '2026-12-09',
     title: 'Color by time, traded openers, filters that follow you',
