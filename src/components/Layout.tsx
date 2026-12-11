@@ -6,7 +6,7 @@ export default function Layout() {
     <div className="min-h-full flex flex-col">
       <AppHeader />
 
-      <main className="px-4 py-6 w-full flex-1">
+      <main className="px-3 py-4 sm:px-4 sm:py-6 w-full min-w-0 flex-1">
         <Outlet />
       </main>
 

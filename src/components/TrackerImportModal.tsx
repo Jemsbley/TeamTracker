@@ -216,7 +216,7 @@ export default function TrackerImportModal({ players, onImport, onClose }: Props
                         >
                           {color}
                         </span>
-                        <span className="tabular-nums font-semibold">
+                        <span className="whitespace-nowrap tabular-nums font-semibold">
                           {score.roundsWon}–{score.roundsLost}
                         </span>
                       </div>

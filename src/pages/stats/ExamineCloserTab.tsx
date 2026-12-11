@@ -387,11 +387,13 @@ export default function ExamineCloserTab({
           </div>
         )}
         <div className="flex-1 min-w-[320px] flex flex-col gap-4">
-          <div className="card flex flex-nowrap items-center gap-2 overflow-hidden">
+          {/* One row that never wraps on sm+; phones let the controls drop
+              under the title instead of clipping them. */}
+          <div className="card flex flex-wrap sm:flex-nowrap items-center gap-2 sm:overflow-hidden">
             <h3 className="min-w-0 flex-1 truncate whitespace-nowrap font-semibold">
               Filter by scoreline
             </h3>
-            <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
+            <div className="ml-auto flex flex-wrap sm:flex-nowrap sm:shrink-0 items-center gap-2">
               <ScorelineFilter
                 us={scoreUs}
                 them={scoreThem}
@@ -601,7 +603,13 @@ function RoundTimeline({
           Reset
         </button>
       </div>
-      <div className="relative">
+      {/* sm+: every round fits the card. Phones: each round gets a
+          finger-sized column and the timeline scrolls sideways. */}
+      <div className="max-sm:overflow-x-auto max-sm:-mx-1 max-sm:px-1">
+      <div
+        className="relative max-sm:min-w-[calc(var(--cols)*52px)]"
+        style={{ '--cols': totalCols } as React.CSSProperties}
+      >
         <div
           className="grid gap-1"
           style={{ gridTemplateColumns: `repeat(${totalCols}, minmax(0, 1fr))` }}
@@ -623,7 +631,8 @@ function RoundTimeline({
           />
         )}
       </div>
-      <div className="flex items-center gap-2">
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           className="btn-ghost text-xs"
@@ -672,9 +681,9 @@ function RoundTimeline({
   );
 }
 
-/** One round's column of compact toggle controls. Fluid-width so the whole
- * timeline (24 regulation rounds, plus any OT) always fits the card without
- * horizontal scrolling — the check/X squares scale down with the column. */
+/** One round's column of compact toggle controls. Fluid-width so on sm+ the
+ * whole timeline (24 regulation rounds, plus any OT) fits the card — the
+ * check/X squares scale with the column. Phones scroll it instead. */
 function RoundNotch({
   idx,
   get,
@@ -1329,13 +1338,16 @@ function MatchedList({
                 className="flex items-center gap-3 px-4 py-2 hover:bg-valorant-panel2/40"
               >
                 <MapIcon map={g.map} width={56} height={32} />
-                <span className="font-medium w-24 truncate">{g.map}</span>
-                <span className="text-xs text-valorant-muted truncate flex-1">
-                  {g.date}
-                </span>
+                {/* Phones: date stacks under the map name; sm+: one row. */}
+                <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+                  <div className="font-medium sm:w-24 sm:shrink-0 truncate">{g.map}</div>
+                  <div className="text-xs text-valorant-muted truncate sm:flex-1">
+                    {g.date}
+                  </div>
+                </div>
                 {sc && (
                   <span
-                    className={`tabular-nums font-semibold ${
+                    className={`shrink-0 whitespace-nowrap tabular-nums font-semibold ${
                       o === 'W'
                         ? 'text-green-300'
                         : o === 'L'
@@ -1365,7 +1377,7 @@ function MatchedList({
                 {s.date}
               </span>
               <span
-                className={`tabular-nums font-semibold ${
+                className={`shrink-0 whitespace-nowrap tabular-nums font-semibold ${
                   o === 'W'
                     ? 'text-green-300'
                     : o === 'L'

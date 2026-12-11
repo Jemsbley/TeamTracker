@@ -253,13 +253,13 @@ export default function PickBanCard({ series }: Props) {
             {summary.map((m) => (
               <div
                 key={m.number}
-                className="flex items-center gap-3 bg-valorant-panel2/40 rounded p-2"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-valorant-panel2/40 rounded p-2"
               >
                 <span className="text-xs text-valorant-muted w-10 text-center">
                   Map {m.number}
                 </span>
                 <MapIcon map={m.map} width={56} height={32} />
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-[160px]">
                   <div className="font-medium">{m.map}</div>
                   <div className="text-xs text-valorant-muted">
                     {m.pickedBy === null
@@ -280,7 +280,7 @@ export default function PickBanCard({ series }: Props) {
                 </div>
                 {m.ourSide && (
                   <span
-                    className={`text-xs uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                    className={`ml-auto whitespace-nowrap text-xs uppercase tracking-wider px-1.5 py-0.5 rounded ${
                       m.ourSide === 'Attack'
                         ? 'bg-red-500/15 text-red-300'
                         : 'bg-blue-500/15 text-blue-300'
