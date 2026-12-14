@@ -62,15 +62,18 @@ export default function ScoutingPage() {
     navigate(`/scouting/${report.id}`);
   };
 
-  const onDelete = (id: string, name: string) => {
-    if (window.confirm(`Delete the scouting report for "${name}"?`)) {
-      removeScoutingReport(id);
-    }
-  };
+  // Undoable from the toast the store shows, so no confirmation first.
+  const onDelete = (id: string) => removeScoutingReport(id);
 
-  const sorted = [...reports].sort((a, b) =>
-    a.teamName.localeCompare(b.teamName)
-  );
+  // Most recent first. Reports from the same day (createdAt is date-only)
+  // keep newest-added first; reports from before createdAt existed go last.
+  const sorted = reports
+    .map((r, i) => ({ r, i }))
+    .sort(
+      (a, b) =>
+        (b.r.createdAt ?? '').localeCompare(a.r.createdAt ?? '') || b.i - a.i
+    )
+    .map(({ r }) => r);
 
   return (
     <div className="space-y-6">
@@ -94,7 +97,7 @@ export default function ScoutingPage() {
           <input
             className="input"
             value={note}
-            placeholder="e.g. NECC week 4"
+            placeholder="Note"
             onChange={(e) => setNote(e.target.value)}
           />
         </div>
@@ -176,7 +179,7 @@ export default function ScoutingPage() {
                     canEdit={!r.rosterId || canEditRoster(gate, r.rosterId)}
                     type="button"
                     className="btn-danger shrink-0"
-                    onClick={() => onDelete(r.id, r.teamName)}
+                    onClick={() => onDelete(r.id)}
                   >
                     Delete
                   </WriteButton>

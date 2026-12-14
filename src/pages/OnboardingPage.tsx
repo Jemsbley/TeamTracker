@@ -62,7 +62,7 @@ export default function OnboardingPage() {
         <button
           type="submit"
           disabled={submitting || username.trim().length === 0}
-          className="w-full px-3 py-2 rounded bg-valorant-red text-white font-medium disabled:opacity-50"
+          className="w-full px-3 py-2 rounded bg-valorant-red text-valorant-onflair font-medium disabled:opacity-50"
         >
           {submitting ? 'Saving…' : 'Continue'}
         </button>

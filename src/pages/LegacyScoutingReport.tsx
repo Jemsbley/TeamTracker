@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { MAPS } from '../constants';
@@ -27,8 +27,10 @@ function ReportEditor({ report }: { report: ScoutingReport }) {
   const maps = report.maps ?? [];
   const update = useStore((s) => s.updateScoutingReport);
   const rosters = useStore((s) => s.rosters);
-  const linkedSeries = useStore((s) =>
-    s.series.filter((x) => x.scoutingReportId === report.id)
+  const allSeries = useStore((s) => s.series);
+  const linkedSeries = useMemo(
+    () => allSeries.filter((x) => x.scoutingReportId === report.id),
+    [allSeries, report.id]
   );
   // Roster-attached reports need edit access on that roster; unattached
   // (personal) reports are editable by their owner unless this is an admin view.
@@ -130,7 +132,7 @@ function ReportEditor({ report }: { report: ScoutingReport }) {
             <input
               className="input"
               value={report.note ?? ''}
-              placeholder="e.g. NECC week 4"
+              placeholder="Note"
               onChange={(e) =>
                 update(report.id, { note: e.target.value || undefined })
               }

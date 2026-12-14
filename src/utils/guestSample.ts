@@ -2,6 +2,7 @@ import type { AppState, Player, Roster, ScoutingReport } from '../types';
 import { buildMockSeriesAndGames, shuffle } from './mockSeed';
 import { DEFAULT_MIN_PLAYERS, scoutKey } from './scouting';
 import { uid } from './uid';
+import { localISODate } from './dates';
 
 const GUEST_ROSTER_NAME = 'Sample Roster';
 const GUEST_PLAYER_NAMES = ['Zeta', 'Nova', 'Rift', 'Vex', 'Onyx'];
@@ -26,7 +27,7 @@ function buildSampleScoutingReports(rosterId: string): ScoutingReport[] {
       id: uid(),
       teamName,
       note: 'Sample scouting report',
-      createdAt: new Date().toISOString().slice(0, 10),
+      createdAt: localISODate(),
       rosterId,
       tags,
       includeMR24: false,

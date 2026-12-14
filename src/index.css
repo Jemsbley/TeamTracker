@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Defaults for the user-chosen colors; settingsStore overwrites them. */
+:root {
+  --flair: 255 70 85;
+  --flair-fg: 255 255 255;
+  --best: 253 224 71;
+  --kill: 12 163 12;
+  --death: 208 59 59;
+}
+
 html, body, #root { height: 100%; }
 body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 
@@ -49,7 +58,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     @apply inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-semibold transition-colors;
   }
   .btn-primary {
-    @apply btn bg-valorant-red text-white hover:bg-red-600;
+    @apply btn bg-valorant-red text-valorant-onflair hover:bg-valorant-red/85;
   }
   .btn-ghost {
     @apply btn bg-valorant-panel2 text-valorant-accent hover:bg-valorant-panel;
@@ -79,6 +88,13 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   }
   .table-head {
     @apply px-2 py-2 text-xs font-bold uppercase tracking-wider text-white text-left whitespace-nowrap;
+  }
+  /* Settings → Compact tables. */
+  .compact-tables .table-cell {
+    @apply px-1.5 py-0.5 text-[13px];
+  }
+  .compact-tables .table-head {
+    @apply px-1.5 py-1;
   }
 
   /* Rendered markdown (scouting report notes). Raw HTML is never rendered,
@@ -151,7 +167,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   height: 14px;
   width: 14px;
   border-radius: 9999px;
-  background: #ff4655; /* valorant-red */
+  background: rgb(var(--flair)); /* valorant-red */
   border: 2px solid #1a2632; /* valorant-panel */
   cursor: pointer;
   pointer-events: auto;
@@ -165,7 +181,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   height: 14px;
   width: 14px;
   border-radius: 9999px;
-  background: #ff4655;
+  background: rgb(var(--flair));
   border: 2px solid #1a2632;
   cursor: pointer;
   pointer-events: auto;
@@ -180,3 +196,43 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
 }
 .dual-range:disabled::-webkit-slider-thumb { opacity: 0.4; cursor: not-allowed; }
 .dual-range:disabled::-moz-range-thumb { opacity: 0.4; cursor: not-allowed; }
+
+/* Settings → Colorblind-friendly colors. Reds become orange and greens
+   become blue, a pair every common kind of color blindness can tell apart.
+   Covers every red/green utility the app uses (regenerate this list if new
+   ones appear); computed colors switch in src/utils/palette.ts. */
+html.colorblind {
+  --kill: 40 120 220;
+  --death: 230 120 30;
+}
+html.colorblind .bg-green-500 { background-color: rgb(78 163 224); }
+html.colorblind .bg-green-500\/20 { background-color: rgb(78 163 224 / 0.2); }
+html.colorblind .bg-green-500\/30 { background-color: rgb(78 163 224 / 0.3); }
+html.colorblind .bg-green-500\/5 { background-color: rgb(78 163 224 / 0.05); }
+html.colorblind .bg-red-500 { background-color: rgb(240 140 60); }
+html.colorblind .bg-red-500\/10 { background-color: rgb(240 140 60 / 0.1); }
+html.colorblind .bg-red-500\/15 { background-color: rgb(240 140 60 / 0.15); }
+html.colorblind .bg-red-500\/20 { background-color: rgb(240 140 60 / 0.2); }
+html.colorblind .bg-red-500\/30 { background-color: rgb(240 140 60 / 0.3); }
+html.colorblind .bg-red-500\/40 { background-color: rgb(240 140 60 / 0.4); }
+html.colorblind .bg-red-500\/5 { background-color: rgb(240 140 60 / 0.05); }
+html.colorblind .bg-red-900\/30 { background-color: rgb(110 55 20 / 0.3); }
+html.colorblind .border-emerald-400\/40 { border-color: rgb(90 174 235 / 0.4); }
+html.colorblind .border-green-300 { border-color: rgb(142 200 245); }
+html.colorblind .border-green-400\/60 { border-color: rgb(90 174 235 / 0.6); }
+html.colorblind .border-green-500\/10 { border-color: rgb(78 163 224 / 0.1); }
+html.colorblind .border-red-300 { border-color: rgb(255 181 122); }
+html.colorblind .border-red-400\/50 { border-color: rgb(245 154 80 / 0.5); }
+html.colorblind .border-red-400\/60 { border-color: rgb(245 154 80 / 0.6); }
+html.colorblind .border-red-500\/10 { border-color: rgb(240 140 60 / 0.1); }
+html.colorblind .border-red-500\/30 { border-color: rgb(240 140 60 / 0.3); }
+html.colorblind .border-red-500\/40 { border-color: rgb(240 140 60 / 0.4); }
+html.colorblind .border-red-500\/60 { border-color: rgb(240 140 60 / 0.6); }
+html.colorblind .text-emerald-400 { color: rgb(90 174 235); }
+html.colorblind .text-green-200 { color: rgb(189 224 251); }
+html.colorblind .text-green-300 { color: rgb(142 200 245); }
+html.colorblind .text-green-400 { color: rgb(90 174 235); }
+html.colorblind .text-red-100 { color: rgb(255 226 199); }
+html.colorblind .text-red-200 { color: rgb(255 208 166); }
+html.colorblind .text-red-300 { color: rgb(255 181 122); }
+html.colorblind .text-red-400 { color: rgb(245 154 80); }

@@ -1,18 +1,22 @@
 {
   "name": "team-tracker",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.6.1",
   "type": "module",
   "scripts": {
     "start": "bash scripts/dev.sh",
     "stop": "bash scripts/stop.sh",
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck:tests": "tsc -p tests/tsconfig.json"
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",
     "fastest-levenshtein": "^1.0.16",
+    "html-to-image": "^1.11.13",
     "nuqs": "^2.8.9",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -22,14 +26,21 @@
     "zustand": "^4.5.5"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
     "autoprefixer": "^10.4.20",
     "concurrently": "^9.1.0",
+    "jsdom": "^25.0.1",
     "postcss": "^8.4.45",
+    "sharp": "^0.35.6",
     "tailwindcss": "^3.4.10",
     "typescript": "^5.5.4",
-    "vite": "^5.4.3"
+    "vite": "^5.4.3",
+    "vitest": "^3.2.7"
   }
 }

@@ -7,14 +7,12 @@ import App from './App';
 import { useAuth } from './authStore';
 import './index.css';
 
-// The favicon is now a plain <link> to /favicon.png in index.html rather than
-// a JS-injected bundled asset, so the tab icon (and any crawler looking for
-// one) resolves without running the app.
-
 // Drop the old zustand-persist key from before the backend existed. The app
 // now sources everything from the server; leaving the orphaned key around
 // would just be confusing if a user inspects localStorage.
 localStorage.removeItem('team-tracker-state-v1');
+// The Players table's old per-browser column menu, replaced by Settings.
+localStorage.removeItem('players-table-hidden-columns');
 
 // Kick off auth bootstrap: validates any stored token by hitting /me before
 // the rest of the UI tries to use it.

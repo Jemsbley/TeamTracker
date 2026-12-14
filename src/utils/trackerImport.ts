@@ -3,6 +3,8 @@ import type { GameStat, Round, RoundCategoryUser, Side, ValorantMap } from '../t
 import { canonicalAgent } from './agentName';
 import { halfInfo } from './rounds';
 import { deriveTrackerPlayers } from './trackerDerived';
+import { detectRoundSides } from './roundSides';
+import { localISODate } from './dates';
 
 type TeamColor = 'Red' | 'Blue';
 
@@ -92,7 +94,10 @@ export function parseTrackerMatch(root: unknown): TrackerImportResult {
   const map = (MAPS as string[]).includes(mapName) ? (mapName as ValorantMap) : null;
   const dateStarted =
     typeof metadata.dateStarted === 'string' ? metadata.dateStarted : '';
-  const date = dateStarted ? dateStarted.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  // The match's date where the user is, not in UTC (an evening match in the
+  // Americas would otherwise land on the next day).
+  const started = dateStarted ? new Date(dateStarted) : null;
+  const date = localISODate(started && !isNaN(started.getTime()) ? started : new Date());
 
   const teamSummaries = segments.filter((s) => s.type === 'team-summary');
   const roundSummaries = segments
@@ -328,7 +333,9 @@ export function projectRoundsForTeam(
   usTeam: TeamColor,
   assignments: Record<string, string> = {}
 ): { startingSide: Side | undefined; rounds: Round[] } {
-  const startingSide = result.teams[usTeam].startingSide ?? undefined;
+  // Read from the match itself, round by round, so overtime sides are exact.
+  const sides = detectRoundSides(result.raw, usTeam);
+  const startingSide = result.teams[usTeam].startingSide ?? sides[0] ?? undefined;
   const usResults: Array<'W' | 'L'> = result.rounds.map((r) => (r.winner === usTeam ? 'W' : 'L'));
   const identifierTeam = new Map(result.players.map((p) => [p.identifier, p.team]));
   const categories: Array<RoundCategoryUser | undefined> = [];
@@ -368,6 +375,7 @@ export function projectRoundsForTeam(
       clutchWon,
       clutchPlayerId,
       category,
+      ...(sides[idx] ? { side: sides[idx] } : {}),
     };
   });
   return { startingSide, rounds };

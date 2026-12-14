@@ -16,8 +16,11 @@ import { newBlankStat, useStore, canEditSeries } from '../store';
 import { WRITE_TOOLTIP } from '../components/WriteButton';
 import type { GameStat, Round, Side, ValorantMap } from '../types';
 import { deriveScore, gameEconomy, pct } from '../utils/rounds';
+import { pastelRateColor } from '../utils/color';
 import { gameMvpPlayerId } from '../utils/mvp';
 import { playedMaps } from '../utils/pickBan';
+import { localISODate } from '../utils/dates';
+import { alertDialog, confirmDialog } from '../dialogStore';
 
 type StatField = keyof Omit<GameStat, 'playerId' | 'agent'>;
 
@@ -70,7 +73,7 @@ export default function GameFormPage() {
   const canEdit = useStore((s) => canEditSeries(s, seriesId));
 
   const isEdit = !!gameId;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localISODate();
 
   // Pick/ban preset for `?slot=N` (1-based map number)
   const slotParam = searchParams.get('slot');
@@ -209,19 +212,21 @@ export default function GameFormPage() {
   const economy = useMemo(() => gameEconomy(tempGame), [tempGame]);
   const mvpId = useMemo(() => gameMvpPlayerId(tempGame), [tempGame]);
 
-  const onSave = (e: React.FormEvent) => {
+  const onSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!seriesId || !canEdit) return;
     if (!map) {
-      alert('Pick a map first.');
+      await alertDialog({ title: 'Pick a map first' });
       return;
     }
 
     const cleanStats = stats.filter((s) => s.playerId && s.agent);
     if (cleanStats.length !== PLAYERS_PER_GAME) {
-      const ok = confirm(
-        `Only ${cleanStats.length} of 5 player rows are filled in (need both player and agent). Save anyway?`
-      );
+      const ok = await confirmDialog({
+        title: 'Save with missing players?',
+        message: `Only ${cleanStats.length} of 5 player rows are filled in (each needs a player and an agent).`,
+        confirmLabel: 'Save anyway',
+      });
       if (!ok) return;
     }
 
@@ -497,7 +502,7 @@ export default function GameFormPage() {
                     <div className="flex items-center gap-2">
                       {s.agent && <AgentIcon agent={s.agent} size={20} />}
                       <span
-                        className={`font-medium ${isMvp ? 'text-yellow-300' : ''}`}
+                        className={`font-medium ${isMvp ? 'text-valorant-best' : ''}`}
                         title={isMvp ? 'Map MVP (highest ACS)' : undefined}
                       >
                         {player?.name ?? '—'}
@@ -518,7 +523,7 @@ export default function GameFormPage() {
                           type="number"
                           step={c.step ?? 1}
                           className={`input text-right w-24 ${
-                            isBest ? 'text-yellow-300' : ''
+                            isBest ? 'text-valorant-best' : ''
                           }`}
                           value={!s[c.key] ? '' : String(s[c.key])}
                           placeholder="0"
@@ -594,7 +599,7 @@ function RoundEconomyMini({
     <div className="stat-grid">
       {cells.map(({ label, key }) => {
         const b = economy[key] as { wins: number; total: number };
-        const color = miniPctColor(b.wins, b.total);
+        const color = pastelRateColor(b.wins, b.total);
         return (
           <div key={label} className="stat-box" title={`${b.wins} / ${b.total}`}>
             <div className="stat-box-label">{label}</div>
@@ -609,13 +614,4 @@ function RoundEconomyMini({
       })}
     </div>
   );
-}
-
-function miniPctColor(wins: number, total: number): string | undefined {
-  if (total === 0) return undefined;
-  const t = Math.max(0, Math.min(1, wins / total));
-  const r = Math.round(255 + (186 - 255) * t);
-  const g = Math.round(179 + (255 - 179) * t);
-  const b = Math.round(186 + (179 - 186) * t);
-  return `rgb(${r}, ${g}, ${b})`;
 }

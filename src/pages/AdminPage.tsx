@@ -5,6 +5,7 @@ import { useStore } from '../store';
 import PageHeader from '../components/PageHeader';
 import { TableSkeleton } from '../components/skeletons';
 import { admin, type AdminUser, type AccountType } from '../api/endpoints';
+import { confirmDialog } from '../dialogStore';
 
 const ACCOUNT_TYPES: AccountType[] = ['user', 'admin', 'test'];
 
@@ -18,6 +19,9 @@ export default function AdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [inviting, setInviting] = useState(false);
+  // Loading someone's whole dataset takes a few seconds: show which row is
+  // loading and ignore further clicks until it lands.
+  const [viewingId, setViewingId] = useState<string | null>(null);
 
   useEffect(() => {
     admin
@@ -43,7 +47,13 @@ export default function AdminPage() {
   };
 
   const removeUser = async (u: AdminUser) => {
-    if (!confirm(`Delete ${u.username ?? u.email}? This cannot be undone.`)) return;
+    const ok = await confirmDialog({
+      title: `Delete ${u.username ?? u.email}?`,
+      message: 'Their account and the rosters they created are deleted. This cannot be undone.',
+      confirmLabel: 'Delete user',
+      danger: true,
+    });
+    if (!ok) return;
     setError(null);
     try {
       await admin.removeUser(u.id);
@@ -70,11 +80,15 @@ export default function AdminPage() {
   };
 
   const viewData = async (u: AdminUser) => {
+    if (viewingId) return;
+    setViewingId(u.id);
+    setError(null);
     try {
       await loadUserStateAsAdmin(u.id, u.username ?? u.email);
       navigate('/');
     } catch (e) {
       setError((e as Error).message);
+      setViewingId(null);
     }
   };
 
@@ -88,7 +102,7 @@ export default function AdminPage() {
           <button
             onClick={inviteNewUser}
             disabled={inviting}
-            className="px-3 py-1.5 rounded text-sm bg-valorant-red text-white font-medium disabled:opacity-50"
+            className="px-3 py-1.5 rounded text-sm bg-valorant-red text-valorant-onflair font-medium disabled:opacity-50"
           >
             {inviting ? 'Generating…' : inviteCopied ? 'Copied link!' : 'Invite new user'}
           </button>
@@ -140,9 +154,17 @@ export default function AdminPage() {
                   <td className="py-2 pr-3 text-right whitespace-nowrap">
                     <button
                       onClick={() => viewData(u)}
-                      className="px-2 py-1 rounded text-xs text-valorant-accent hover:bg-valorant-panel2"
+                      disabled={viewingId !== null}
+                      aria-busy={viewingId === u.id}
+                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-valorant-accent hover:bg-valorant-panel2 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:opacity-50 aria-busy:opacity-100"
                     >
-                      View data
+                      {viewingId === u.id && (
+                        <span
+                          aria-hidden="true"
+                          className="w-3 h-3 rounded-full border-2 border-valorant-accent/30 border-t-valorant-accent animate-spin"
+                        />
+                      )}
+                      {viewingId === u.id ? 'Loading…' : 'View data'}
                     </button>
                     {u.id !== me?.id && (
                       <button

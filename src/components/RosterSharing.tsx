@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Player } from '../types';
 import { members, invites, type Member } from '../api/endpoints';
+import { confirmDialog } from '../dialogStore';
 
 /**
  * Owner-only panel for a roster: manage member access levels and generate
@@ -47,7 +48,13 @@ export default function RosterSharing({
   };
 
   const removeMember = async (m: Member) => {
-    if (!confirm(`Remove ${m.username ?? m.email} from this roster?`)) return;
+    const ok = await confirmDialog({
+      title: 'Remove member?',
+      message: `${m.username ?? m.email} will lose access to this roster.`,
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (!ok) return;
     setError(null);
     try {
       await members.remove(rosterId, m.userId);

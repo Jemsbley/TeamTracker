@@ -205,11 +205,17 @@ export function buildScoutScript(opts: {
   minPlayers: number;
   since: string;
 }): string {
-  return SCRIPT_BODY.replace('__TEAM_LABEL__', opts.teamName.replace(/[\r\n]+/g, ' '))
-    .replace('__TEAM__', JSON.stringify(opts.teamName))
-    .replace('__ROSTER__', JSON.stringify(opts.tags.map(scoutKey)))
-    .replace('__MIN__', String(opts.minPlayers))
-    .replace('__SINCE__', JSON.stringify(opts.since));
+  const values: Record<string, string> = {
+    // Sits in a // comment: strip every line terminator so it can't end it.
+    TEAM_LABEL: opts.teamName.replace(/[\r\n\u2028\u2029]+/g, ' '),
+    TEAM: JSON.stringify(opts.teamName),
+    ROSTER: JSON.stringify(opts.tags.map(scoutKey)),
+    MIN: String(opts.minPlayers),
+    SINCE: JSON.stringify(opts.since),
+  };
+  // One pass with a function replacer: values are inserted literally (no `$&`
+  // patterns) and a value can't pick up a later placeholder.
+  return SCRIPT_BODY.replace(/__(TEAM_LABEL|TEAM|ROSTER|MIN|SINCE)__/g, (_, key: string) => values[key]);
 }
 
 /* ------------------------------------------------------------------- uploads */
@@ -223,6 +229,8 @@ export type IngestSummary = {
   duplicates: number;
   /** Matches in the files that don't qualify for this roster. */
   skipped: number;
+  /** Matches whose data couldn't be read; skipped so the rest still upload. */
+  unreadable: number;
   /** Per-file problems, e.g. a file that isn't JSON. */
   errors: string[];
 };
@@ -305,6 +313,7 @@ export function ingestScoutFiles(
     updated: 0,
     duplicates: 0,
     skipped: 0,
+    unreadable: 0,
     errors: [],
   };
   for (const file of files) {
@@ -326,7 +335,15 @@ export function ingestScoutFiles(
       continue;
     }
     for (const response of responses) {
-      const match = toScoutMatch(response, rosterKeys);
+      let match: ScoutMatch | null;
+      try {
+        match = toScoutMatch(response, rosterKeys);
+      } catch {
+        // One malformed match (e.g. a kill missing its player locations)
+        // shouldn't sink the whole upload.
+        summary.unreadable += 1;
+        continue;
+      }
       if (!match) {
         summary.skipped += 1;
         continue;

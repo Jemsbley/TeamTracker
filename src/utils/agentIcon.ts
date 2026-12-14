@@ -1,6 +1,8 @@
 import { agentKey } from './agentName';
 
-const iconModules = import.meta.glob('../assets/agents/*.png', {
+// WebP made by scripts/optimize-images.mjs; a PNG that hasn't been through it
+// yet still resolves (just heavier).
+const iconModules = import.meta.glob('../assets/agents/*.{webp,png}', {
   eager: true,
   query: '?url',
   import: 'default',
@@ -9,7 +11,7 @@ const iconModules = import.meta.glob('../assets/agents/*.png', {
 const iconMap: Record<string, string> = {};
 for (const [path, url] of Object.entries(iconModules)) {
   const file = path.split('/').pop() ?? '';
-  const name = file.replace(/\.png$/i, '');
+  const name = file.replace(/\.(webp|png)$/i, '');
   iconMap[agentKey(name)] = url;
 }
 

@@ -1,21 +1,7 @@
 import type { RoundEconomy } from '../utils/rounds';
 import { pct } from '../utils/rounds';
+import { pastelRateColor } from '../utils/color';
 import { TRADE_RATE_KEYS, TRADE_STAT_INFO, tradeFraction } from '../utils/trades';
-
-/**
- * Interpolate between pastel rose red (0%) and pastel lime green (100%), or
- * the reverse for lower-is-better rates.
- * Returns undefined when there's no sample (so the value renders neutral).
- */
-function pctColor(wins: number, total: number, lowerIsBetter?: boolean): string | undefined {
-  if (total === 0) return undefined;
-  const rate = Math.max(0, Math.min(1, wins / total));
-  const t = lowerIsBetter ? 1 - rate : rate;
-  const r = Math.round(255 + (186 - 255) * t);
-  const g = Math.round(179 + (255 - 179) * t);
-  const b = Math.round(186 + (179 - 186) * t);
-  return `rgb(${r}, ${g}, ${b})`;
-}
 
 type Rate = { wins: number; total: number };
 
@@ -50,8 +36,6 @@ function RateDelta({
 
 type Props = {
   economy: RoundEconomy;
-  /** Display title — optional. */
-  title?: string;
   /** Compact (no labels under value) */
   compact?: boolean;
   /** Baseline economy to compare each rate against. */
@@ -78,7 +62,6 @@ const MID_ROUND_CELLS: { label: string; key: keyof RoundEconomy }[] = [
 
 export default function RoundEconomyPanel({
   economy,
-  title,
   compact,
   compare,
 }: Props) {
@@ -88,8 +71,6 @@ export default function RoundEconomyPanel({
   };
   return (
     <div className="space-y-4">
-      {title && <h4 className="section-title">{title}</h4>}
-
       <RateSection
         label="Pistols"
         cells={PISTOL_CELLS}
@@ -247,7 +228,7 @@ export default function RoundEconomyPanel({
           <span
             className="font-bold"
             style={{
-              color: pctColor(economy.totalWins, economy.total) ?? undefined,
+              color: pastelRateColor(economy.totalWins, economy.total) ?? undefined,
             }}
           >
             {pct(economy.totalWins, economy.total)}
@@ -338,7 +319,7 @@ function Cell({
   /** Higher rates are bad (e.g. plants allowed): inverts the color scale. */
   lowerIsBetter?: boolean;
 }) {
-  const color = pctColor(wins, total, lowerIsBetter);
+  const color = pastelRateColor(wins, total, lowerIsBetter);
   return (
     <div className="stat-box" title={tooltip}>
       <div className="stat-box-label">{label}</div>

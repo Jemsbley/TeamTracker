@@ -18,11 +18,15 @@ export class ApiError extends Error {
   }
 }
 
+/** While the page is closing, requests must outlive it (fetch keepalive). */
+let keepalive = false;
+export function setKeepalive(on: boolean) {
+  keepalive = on;
+}
+
 type RequestOpts = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
-  /** When true, do not throw on 401 — return null instead. */
-  allowUnauthorized?: boolean;
 };
 
 export async function api<T>(path: string, opts: RequestOpts = {}): Promise<T> {
@@ -35,6 +39,7 @@ export async function api<T>(path: string, opts: RequestOpts = {}): Promise<T> {
     method: opts.method ?? 'GET',
     headers,
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    ...(keepalive ? { keepalive: true } : {}),
   });
 
   if (res.status === 204) return undefined as T;

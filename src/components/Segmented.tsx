@@ -17,7 +17,7 @@ export default function Segmented<T extends string>({
           onClick={() => onChange(o.key)}
           className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
             value === o.key
-              ? 'bg-valorant-red text-white'
+              ? 'bg-valorant-red text-valorant-onflair'
               : 'text-valorant-accent hover:bg-white/5'
           }`}
         >

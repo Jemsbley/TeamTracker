@@ -1,17 +1,9 @@
 import { MAPS } from '../constants';
 import type { Game, GameStat, Player, TradeCounts, ValorantMap } from '../types';
 import { aggregateAbilities, type AbilityUsage } from './abilities';
-import { effectiveScore } from './rounds';
+import { gameWinForUs } from './mapStats';
 import { avgVlr } from './stats';
 import { sumTrades } from './trades';
-
-function gameWinForUs(g: Game): boolean | undefined {
-  const sc = effectiveScore(g);
-  if (!sc) return undefined;
-  if (sc[0] > sc[1]) return true;
-  if (sc[0] < sc[1]) return false;
-  return undefined;
-}
 
 export type AgentMapStat = {
   map: ValorantMap;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, type To } from 'react-router-dom';
 import { parseAsString, parseAsStringEnum, useQueryState } from 'nuqs';
 import AbilityUsageStrip from '../components/AbilityUsageStrip';
@@ -7,11 +7,21 @@ import { useTableCrosshair } from '../components/useTableCrosshair';
 import DateRangePicker from '../components/DateRangePicker';
 import GettingStarted from '../components/GettingStarted';
 import MapPicker from '../components/MapPicker';
+import PlayerComparePanel from '../components/compare/PlayerComparePanel';
+import Segmented from '../components/Segmented';
+import { useHiddenStats, useMapPool, usePoolGames } from '../settingsStore';
 import PageHeader from '../components/PageHeader';
 import { MAPS, MAP_COLORS } from '../constants';
 import { useStore } from '../store';
 import { defaultRosterId } from '../utils/rosters';
 import { computePlayerStats, type PlayerAggregate } from '../utils/playerStats';
+import {
+  buildCompareRows,
+  mostPlayedAgents,
+  periodLabel,
+  scopeGames,
+  seriesPlayed,
+} from '../utils/playerCompare';
 import { fmt, fmtPct, fmtSigned } from '../utils/stats';
 import { TRADE_STAT_INFO } from '../utils/trades';
 import type { ValorantMap } from '../types';
@@ -53,57 +63,21 @@ const STAT_COLUMNS: {
   })),
 ];
 
-type SortKey = 'agent' | 'selections' | keyof PlayerAggregate | 'bestMap';
-type SortDir = 'asc' | 'desc';
-
-/** Every column the "Columns" menu can hide, in table order. Agent is always shown. */
-const TOGGLEABLE_COLUMNS: { key: string; label: string; tooltip?: string }[] = [
-  { key: 'selections', label: 'GP', tooltip: 'Games played on this agent' },
-  ...STAT_COLUMNS.map((c) => ({ key: c.key as string, label: c.label, tooltip: c.tooltip })),
-  {
-    key: 'bestMap',
-    label: 'Best Map',
-    tooltip: 'The map where this player has their highest average ACS on this agent',
-  },
-  {
-    key: 'abilities',
-    label: 'Abil',
-    tooltip:
-      'Ability usage: C / Q / E casts per round · X (ultimate) casts per map. Hover an icon for exact counts',
-  },
+type CompareMode = 'player' | 'period';
+const COMPARE_OPTIONS: { key: CompareMode | 'off'; label: string }[] = [
+  { key: 'off', label: 'Off' },
+  { key: 'player', label: 'vs Player' },
+  { key: 'period', label: 'vs Period' },
 ];
 
-// Hidden columns are a personal display preference, not shareable view state,
-// so they live in localStorage rather than the URL. Storing the hidden set
-// (not the shown one) means columns added later show up by default.
-const HIDDEN_COLUMNS_KEY = 'players-table-hidden-columns';
-
-function readHiddenColumns(): string[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(HIDDEN_COLUMNS_KEY) ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function useHiddenColumns(): [Set<string>, (next: Set<string>) => void] {
-  const [hidden, setHidden] = useState<Set<string>>(() => new Set(readHiddenColumns()));
-  const update = (next: Set<string>) => {
-    setHidden(next);
-    try {
-      localStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify([...next]));
-    } catch {
-      // Storage unavailable (private mode etc.): the choice just won't persist.
-    }
-  };
-  return [hidden, update];
-}
+type SortKey = 'agent' | 'selections' | keyof PlayerAggregate | 'bestMap';
+type SortDir = 'asc' | 'desc';
 
 export default function PlayersPage() {
   const rosters = useStore((s) => s.rosters);
   const players = useStore((s) => s.players);
-  const games = useStore((s) => s.games);
+  const games = usePoolGames();
+  const mapPool = useMapPool();
   const series = useStore((s) => s.series);
 
   const [rosterId, setRosterId] = useQueryState(
@@ -124,6 +98,15 @@ export default function PlayersPage() {
   );
   const [startDate, setStartDate] = useQueryState('start', parseAsString);
   const [endDate, setEndDate] = useQueryState('end', parseAsString);
+  // Compare mode: the left side is the page as filtered; the right side is
+  // another player (same filters) or this player over another date range.
+  const [compareMode, setCompareMode] = useQueryState(
+    'cmp',
+    parseAsStringEnum<CompareMode>(['player', 'period'])
+  );
+  const [comparePlayerId, setComparePlayerId] = useQueryState('cmpPlayer', parseAsString);
+  const [compareStart, setCompareStart] = useQueryState('cmpStart', parseAsString);
+  const [compareEnd, setCompareEnd] = useQueryState('cmpEnd', parseAsString);
 
   // Roster and player are what's being viewed, not filters, so they stay put.
   const hasActiveFilters =
@@ -169,27 +152,28 @@ export default function PlayersPage() {
     [series, rosterId]
   );
 
-  const rosterGames = useMemo(() => {
-    const ids = new Set(rosterSeries.map((s) => s.id));
-    return games.filter((g) => {
-      if (!ids.has(g.seriesId)) return false;
-      if (seriesFilter && g.seriesId !== seriesFilter) return false;
-      if (startDate && g.date < startDate) return false;
-      if (endDate && g.date > endDate) return false;
-      return true;
-    });
-  }, [games, rosterSeries, seriesFilter, startDate, endDate]);
+  const rosterSeriesIds = useMemo(
+    () => new Set(rosterSeries.map((s) => s.id)),
+    [rosterSeries]
+  );
+
+  const rosterGames = useMemo(
+    () => scopeGames(games, rosterSeriesIds, seriesFilter, startDate, endDate),
+    [games, rosterSeriesIds, seriesFilter, startDate, endDate]
+  );
 
   const stats = useMemo(() => {
     if (!playerId) return null;
     return computePlayerStats(rosterGames, playerId, mapFilter ?? '');
   }, [rosterGames, playerId, mapFilter]);
 
+  const hiddenStats = useHiddenStats();
   const [sortKey, setSortKey] = useQueryState(
     'sort',
     parseAsString.withDefault('selections')
   );
-  const sortKeyTyped = sortKey as SortKey;
+  // A link sorted by a stat that's hidden in settings sorts by GP instead.
+  const sortKeyTyped = (hiddenStats.has(sortKey) ? 'selections' : sortKey) as SortKey;
   const [sortDir, setSortDir] = useQueryState(
     'dir',
     parseAsStringEnum<SortDir>(['asc', 'desc']).withDefault('desc')
@@ -248,25 +232,106 @@ export default function PlayersPage() {
     return out;
   }, [stats]);
 
-  const [hiddenCols, setHiddenCols] = useHiddenColumns();
   const crosshair = useTableCrosshair();
-  const show = (key: string) => !hiddenCols.has(key);
+  // Which stats show is set in Settings → Appearance and Layout; GP, Best
+  // Map and abilities always show.
+  const show = (key: string) => !hiddenStats.has(key);
   const visibleStatColumns = STAT_COLUMNS.filter((c) => show(c.key as string));
-  const toggleColumn = (key: string) => {
-    const next = new Set(hiddenCols);
-    if (next.has(key)) next.delete(key);
-    else {
-      next.add(key);
-      // Don't leave the rows sorted by a column that's no longer visible.
-      if (sortKeyTyped === key) {
-        setSortKey(null);
-        setSortDir(null);
-      }
-    }
-    setHiddenCols(next);
-  };
 
   const selectedPlayer = rosterPlayers.find((p) => p.id === playerId);
+
+  // The other player only counts while they're on this roster and aren't
+  // the player already on the left.
+  const comparePlayer =
+    compareMode === 'player' && comparePlayerId !== playerId
+      ? rosterPlayers.find((p) => p.id === comparePlayerId)
+      : undefined;
+  const compareOptions = rosterPlayers.filter((p) => p.id !== playerId);
+
+  const changeCompareMode = (next: CompareMode | 'off') => {
+    if (next === 'off') {
+      setCompareMode(null);
+      setComparePlayerId(null);
+      setCompareStart(null);
+      setCompareEnd(null);
+    } else if (next === 'player') {
+      setCompareMode('player');
+      setCompareStart(null);
+      setCompareEnd(null);
+      // Start on someone, so the comparison shows right away.
+      if (!comparePlayer) {
+        const first = compareOptions.find((p) => p.isMainRoster) ?? compareOptions[0];
+        setComparePlayerId(first?.id ?? null);
+      }
+    } else {
+      setCompareMode('period');
+      setComparePlayerId(null);
+    }
+  };
+
+  const rightGames = useMemo(
+    () =>
+      compareMode === 'period'
+        ? scopeGames(games, rosterSeriesIds, seriesFilter, compareStart, compareEnd)
+        : rosterGames,
+    [compareMode, games, rosterSeriesIds, seriesFilter, compareStart, compareEnd, rosterGames]
+  );
+  const rightPlayerId =
+    compareMode === 'period' ? playerId : compareMode === 'player' ? comparePlayer?.id ?? '' : '';
+  const rightStats = useMemo(() => {
+    if (!rightPlayerId) return null;
+    return computePlayerStats(rightGames, rightPlayerId, mapFilter ?? '');
+  }, [rightGames, rightPlayerId, mapFilter]);
+
+  // What picks the right side, shown in its place in the comparison: the
+  // other player's name is a dropdown (vs player), or the period is a date
+  // range picker (vs period).
+  const comparePlayerSelect = (
+    <span className="relative inline-flex max-w-full items-center justify-center">
+      <select
+        aria-label="Compare with"
+        className="max-w-full cursor-pointer appearance-none truncate rounded-md border-2 border-valorant-red bg-transparent pl-2 pr-7 text-center text-xl sm:text-2xl font-bold text-white hover:bg-white/5 focus:outline-none focus:ring-2 focus:ring-valorant-red/50"
+        value={comparePlayer?.id ?? ''}
+        onChange={(e) => setComparePlayerId(e.target.value || null)}
+        disabled={compareOptions.length === 0}
+      >
+        {!comparePlayer && (
+          <option value="" className="bg-valorant-panel text-base">
+            {compareOptions.length === 0 ? 'No other players' : 'Pick a player'}
+          </option>
+        )}
+        {compareOptions.map((p) => (
+          <option key={p.id} value={p.id} className="bg-valorant-panel text-base">
+            {p.name}
+            {p.isMainRoster ? '' : ' (sub)'}
+          </option>
+        ))}
+      </select>
+      <span aria-hidden="true" className="pointer-events-none absolute right-2 text-sm text-valorant-muted">
+        ▾
+      </span>
+    </span>
+  );
+  const comparePeriodPicker = (
+    <DateRangePicker
+      start={compareStart}
+      end={compareEnd}
+      onChange={(s, e) => {
+        setCompareStart(s);
+        setCompareEnd(e);
+      }}
+      ariaLabel="Compare period"
+      buttonClassName="mx-auto inline-flex max-w-full items-center gap-1 truncate rounded border-2 border-valorant-red px-1.5 text-xs text-valorant-accent hover:bg-white/5"
+    />
+  );
+
+  const compareRows = useMemo(
+    () =>
+      stats && rightStats
+        ? buildCompareRows(STAT_COLUMNS, stats.total, rightStats.total, hiddenStats)
+        : [],
+    [stats, rightStats, hiddenStats]
+  );
 
   /** Stats page (Overall tab) for the maps this player played, optionally
    * narrowed to one agent and/or map. Carries this page's series and date
@@ -305,6 +370,7 @@ export default function PlayersPage() {
             onChange={(e) => {
               setRosterId(e.target.value);
               setSeriesFilter('');
+              setComparePlayerId(null);
             }}
           >
             {rosters.map((r) => (
@@ -355,6 +421,7 @@ export default function PlayersPage() {
             onChange={(v) => setMapFilter(v || null)}
             includeEmpty
             emptyLabel="All maps"
+            maps={mapPool}
           />
         </div>
         <div>
@@ -385,6 +452,16 @@ export default function PlayersPage() {
               ))}
           </select>
         </div>
+        <div>
+          <label className="label">Compare</label>
+          <div className="h-[38px] flex items-center">
+            <Segmented
+              value={compareMode ?? 'off'}
+              options={COMPARE_OPTIONS}
+              onChange={changeCompareMode}
+            />
+          </div>
+        </div>
         <button
           type="button"
           onClick={resetFilters}
@@ -395,6 +472,38 @@ export default function PlayersPage() {
         </button>
       </div>
       </PageHeader>
+
+      {compareMode && stats && selectedPlayer && (
+        rightStats ? (
+          <PlayerComparePanel
+            left={{
+              title: selectedPlayer.name,
+              subtitle: periodLabel(startDate, endDate),
+              maps: stats.total.selections,
+              series: seriesPlayed(rosterGames, playerId, mapFilter ?? ''),
+              agents: mostPlayedAgents(stats),
+            }}
+            right={{
+              title: compareMode === 'player' ? comparePlayer?.name ?? '' : selectedPlayer.name,
+              subtitle:
+                compareMode === 'period'
+                  ? periodLabel(compareStart, compareEnd)
+                  : periodLabel(startDate, endDate),
+              maps: rightStats.total.selections,
+              series: seriesPlayed(rightGames, rightPlayerId, mapFilter ?? ''),
+              agents: mostPlayedAgents(rightStats),
+              titleControl: compareMode === 'player' ? comparePlayerSelect : undefined,
+              subtitleControl: compareMode === 'period' ? comparePeriodPicker : undefined,
+            }}
+            rows={compareRows}
+          />
+        ) : (
+          <div className="card space-y-2 text-center text-valorant-muted">
+            <p>Pick a player to compare {selectedPlayer.name} with:</p>
+            {comparePlayerSelect}
+          </div>
+        )
+      )}
 
       {!stats || !selectedPlayer ? (
         <div className="card text-center text-valorant-muted space-y-3">
@@ -466,14 +575,6 @@ export default function PlayersPage() {
                   Abil
                 </th>
                 )}
-                {/* Column picker, in its own narrow column so it never covers a label. */}
-                <th className="table-head w-8 !pl-0 text-right !border-l-0">
-                  <ColumnPicker
-                    hidden={hiddenCols}
-                    onToggle={toggleColumn}
-                    onShowAll={() => setHiddenCols(new Set())}
-                  />
-                </th>
               </tr>
             </thead>
             <tbody>
@@ -535,7 +636,7 @@ export default function PlayersPage() {
                       <td
                         key={c.key as string}
                         className={`table-cell text-right tabular-nums ${
-                          isBest ? 'text-yellow-300' : ''
+                          isBest ? 'text-valorant-best' : ''
                         }`}
                       >
                         {c.render(v)}
@@ -571,118 +672,6 @@ export default function PlayersPage() {
         </div>
       )}
     </div>
-  );
-}
-
-/** Gear button in the table's header row: a checklist of every hideable
- * column, in table order. Order never changes; columns can only be shown or
- * hidden. The menu is fixed-positioned so the table's horizontal scroll
- * container doesn't clip it. */
-function ColumnPicker({
-  hidden,
-  onToggle,
-  onShowAll,
-}: {
-  hidden: Set<string>;
-  onToggle: (key: string) => void;
-  onShowAll: () => void;
-}) {
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const open = pos !== null;
-
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setPos(null);
-    const onDoc = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (menuRef.current?.contains(t) || buttonRef.current?.contains(t)) return;
-      close();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-    };
-    // A fixed menu would drift away from the gear on scroll/resize; just close it.
-    const onScroll = (e: Event) => {
-      if (menuRef.current?.contains(e.target as Node)) return;
-      close();
-    };
-    document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('resize', close);
-    return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('resize', close);
-    };
-  }, [open]);
-
-  const toggleOpen = () => {
-    if (open) return setPos(null);
-    const r = buttonRef.current?.getBoundingClientRect();
-    if (r) setPos({ top: r.bottom + 4, right: window.innerWidth - r.right });
-  };
-
-  const hiddenCount = TOGGLEABLE_COLUMNS.filter((c) => hidden.has(c.key)).length;
-
-  return (
-    <>
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={toggleOpen}
-        className={`relative inline-flex items-center justify-center w-6 h-6 rounded hover:text-white hover:bg-white/10 ${
-          hiddenCount > 0 || open ? 'text-white' : 'text-valorant-muted'
-        }`}
-        title={hiddenCount > 0 ? `Choose columns (${hiddenCount} hidden)` : 'Choose columns'}
-        aria-label="Choose columns"
-      >
-        <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4" aria-hidden="true">
-          <path
-            fillRule="evenodd"
-            d="M7.84 1.804A1 1 0 0 1 8.82 1h2.36a1 1 0 0 1 .98.804l.331 1.652a6.993 6.993 0 0 1 1.929 1.115l1.598-.54a1 1 0 0 1 1.186.447l1.18 2.044a1 1 0 0 1-.205 1.251l-1.267 1.113a7.047 7.047 0 0 1 0 2.228l1.267 1.113a1 1 0 0 1 .206 1.25l-1.18 2.045a1 1 0 0 1-1.187.447l-1.598-.54a6.993 6.993 0 0 1-1.929 1.115l-.33 1.652a1 1 0 0 1-.98.804H8.82a1 1 0 0 1-.98-.804l-.331-1.652a6.993 6.993 0 0 1-1.929-1.115l-1.598.54a1 1 0 0 1-1.186-.447l-1.18-2.044a1 1 0 0 1 .205-1.251l1.267-1.114a7.05 7.05 0 0 1 0-2.227L1.821 7.773a1 1 0 0 1-.206-1.25l1.18-2.045a1 1 0 0 1 1.187-.447l1.598.54A6.992 6.992 0 0 1 7.51 3.456l.33-1.652ZM10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"
-            clipRule="evenodd"
-          />
-        </svg>
-        {hiddenCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-valorant-red" />
-        )}
-      </button>
-      {pos && (
-        <div
-          ref={menuRef}
-          className="fixed z-50 w-52 bg-valorant-panel border border-white/10 rounded-md shadow-lg py-1 max-h-96 overflow-y-auto normal-case tracking-normal font-normal text-left"
-          style={{ top: pos.top, right: pos.right }}
-        >
-          <button
-            type="button"
-            onClick={onShowAll}
-            disabled={hiddenCount === 0}
-            className="w-full text-left px-3 py-1.5 text-sm hover:bg-valorant-panel2 border-b border-white/5 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            Show all
-          </button>
-          {TOGGLEABLE_COLUMNS.map((c) => (
-            <label
-              key={c.key}
-              className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer hover:bg-valorant-panel2"
-              title={c.tooltip}
-            >
-              <input
-                type="checkbox"
-                className="accent-valorant-red"
-                checked={!hidden.has(c.key)}
-                onChange={() => onToggle(c.key)}
-              />
-              {c.label}
-            </label>
-          ))}
-        </div>
-      )}
-    </>
   );
 }
 
@@ -732,20 +721,27 @@ function BestMapCell({
   to: To | null;
   linkTitle: string | null;
 }) {
+  const hiddenStats = useHiddenStats();
+  const showVlr = !hiddenStats.has('vlrRating');
+  const showAcs = !hiddenStats.has('acs');
   if (!bestMap || !to) return <span className="text-valorant-muted text-xs">—</span>;
   return (
     <Link
       to={to}
       className="flex items-center gap-2 hover:brightness-125"
-      title={`${linkTitle} · ${isFinite(bestMap.avgVlr) ? `${bestMap.avgVlr.toFixed(2)} avg VLR · ` : ''}${bestMap.avgAcs.toFixed(0)} avg ACS over ${bestMap.games} ${bestMap.games === 1 ? 'game' : 'games'}`}
+      title={`${linkTitle} · ${showVlr && isFinite(bestMap.avgVlr) ? `${bestMap.avgVlr.toFixed(2)} avg VLR · ` : ''}${showAcs ? `${bestMap.avgAcs.toFixed(0)} avg ACS ` : ''}over ${bestMap.games} ${bestMap.games === 1 ? 'game' : 'games'}`}
     >
       <div className="text-sm">
         <div className="font-medium" style={{ color: MAP_COLORS[bestMap.map] }}>
           {bestMap.map}
         </div>
         <div className="text-xs text-valorant-muted tabular-nums">
-          {isFinite(bestMap.avgVlr) && <>{bestMap.avgVlr.toFixed(2)} VLR · </>}
-          {bestMap.avgAcs.toFixed(0)} ACS
+          {showVlr && isFinite(bestMap.avgVlr) && (
+            <>
+              {bestMap.avgVlr.toFixed(2)} VLR{showAcs && ' · '}
+            </>
+          )}
+          {showAcs && <>{bestMap.avgAcs.toFixed(0)} ACS</>}
         </div>
       </div>
     </Link>

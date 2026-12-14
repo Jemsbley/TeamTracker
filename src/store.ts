@@ -13,6 +13,9 @@ import { buildGuestSampleState } from './utils/guestSample';
 import { reportWithCanonicalAgents, withCanonicalAgents } from './utils/agentName';
 import { withTrackerDerived } from './utils/trackerDerived';
 import { uid } from './utils/uid';
+import { localISODate } from './utils/dates';
+import { setKeepalive } from './api/client';
+import { toast } from './toastStore';
 
 export function sortSeriesGames(games: Game[]): Game[] {
   return [...games].sort((a, b) => {
@@ -43,7 +46,7 @@ type StoreActions = {
   /**
    * True while "window shopping" as a guest on locally-generated sample
    * data. No mutating action syncs to the server or changes state in this
-   * mode — every one of them is a no-op guarded at the top of this file.
+   * mode — every one of them returns early when it's set.
    */
   guestMode: boolean;
 
@@ -88,16 +91,13 @@ type StoreActions = {
   ) => void;
   removeScoutingReport: (id: string) => void;
 
-  /** Filter for a scoped data clear: unset fields mean "any". */
   clearAllData: () => void;
+  /** Filter for a scoped data clear: unset fields mean "any". */
   clearFilteredData: (filter: {
     rosterId?: string;
     startDate?: string;
     endDate?: string;
   }) => { series: number; reports: number };
-
-  resetAll: () => void;
-  importState: (s: AppState) => void;
 };
 
 export type Store = AppState & StoreActions;
@@ -130,18 +130,105 @@ const empty: AppState = {
 /**
  * Wrap a background sync call with the pending/error machinery. All actions
  * are optimistic: local state is mutated synchronously before this fires.
+ * On failure the change is rolled back (`onError`) and a toast says so, with
+ * a Retry button when `retry` is given (it should redo the whole change).
  */
-function runSync(promise: Promise<unknown>, onError?: () => void) {
+export function runSync(promise: Promise<unknown>, onError?: () => void, retry?: () => void) {
   useStore.setState((s) => ({ pending: s.pending + 1 }));
   promise
     .catch((e: Error) => {
       console.error('Sync error:', e);
       useStore.setState({ syncError: e.message });
       onError?.();
+      toast({
+        kind: 'error',
+        message: `Couldn't save your change: ${e.message}`,
+        ...(retry ? { action: { label: 'Retry', onClick: retry } } : {}),
+      });
     })
     .finally(() => {
       useStore.setState((s) => ({ pending: Math.max(0, s.pending - 1) }));
     });
+}
+
+/* ------------------------------------------------------------ undoable deletes */
+
+/** How long a delete can be undone before it's sent to the server. */
+export const UNDO_WINDOW_MS = 6000;
+
+const pendingDeletes = new Map<string, { timer: ReturnType<typeof setTimeout>; send: () => void }>();
+
+/**
+ * A delete that's already applied locally but waits UNDO_WINDOW_MS before
+ * reaching the server, behind a toast with an Undo button. `restore` puts the
+ * items back (used for Undo and for a failed request); `retry` redoes the
+ * whole delete.
+ */
+function deferDelete(opts: {
+  key: string;
+  message: string;
+  request: () => Promise<unknown>;
+  restore: () => void;
+  retry: () => void;
+}) {
+  const send = () => {
+    pendingDeletes.delete(opts.key);
+    runSync(opts.request(), opts.restore, opts.retry);
+  };
+  pendingDeletes.set(opts.key, { timer: setTimeout(send, UNDO_WINDOW_MS), send });
+  toast({
+    message: opts.message,
+    duration: UNDO_WINDOW_MS,
+    action: {
+      label: 'Undo',
+      onClick: () => {
+        const pending = pendingDeletes.get(opts.key);
+        if (!pending) return; // already sent
+        clearTimeout(pending.timer);
+        pendingDeletes.delete(opts.key);
+        opts.restore();
+      },
+    },
+  });
+}
+
+/** Send every delete still in its undo window now (page closing, logout). */
+export function flushPendingDeletes() {
+  for (const { timer, send } of [...pendingDeletes.values()]) {
+    clearTimeout(timer);
+    send();
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    if (pendingDeletes.size === 0) return;
+    setKeepalive(true);
+    flushPendingDeletes();
+    setKeepalive(false);
+  });
+}
+
+/** Stat lines have no id of their own; key them by player + agent. */
+const withLineId = (st: GameStat) => ({ ...st, id: `${st.playerId}|${st.agent}` });
+const stripLineId = ({ id: _id, ...st }: GameStat & { id: string }): GameStat => st;
+
+/** Put `removed` items back into `current`, at their places in `original`,
+ * keeping anything added or changed since. */
+function reinsert<T extends { id: string }>(current: T[], removed: T[], original: T[]): T[] {
+  const currentById = new Map(current.map((x) => [x.id, x]));
+  const removedIds = new Set(removed.map((x) => x.id));
+  const out: T[] = [];
+  for (const o of original) {
+    const now = currentById.get(o.id);
+    if (now) {
+      out.push(now);
+      currentById.delete(o.id);
+    } else if (removedIds.has(o.id)) {
+      out.push(o);
+    }
+  }
+  return [...out, ...currentById.values()];
 }
 
 export const useStore = create<Store>()((set, get) => ({
@@ -168,7 +255,11 @@ export const useStore = create<Store>()((set, get) => ({
     const state = withDerived(buildGuestSampleState());
     set({ ...state, hydrated: true, syncError: null, adminViewing: null, guestMode: true });
   },
-  clearLocal: () =>
+  clearLocal: () => {
+    // Forget deletes still in their undo window: the data they'd remove is
+    // being dropped too. (Logout sends them first; see authStore.)
+    for (const { timer } of pendingDeletes.values()) clearTimeout(timer);
+    pendingDeletes.clear();
     set({
       ...empty,
       hydrated: false,
@@ -176,18 +267,23 @@ export const useStore = create<Store>()((set, get) => ({
       syncError: null,
       adminViewing: null,
       guestMode: false,
-    }),
+    });
+  },
 
   addRoster: (r) => {
     if (get().guestMode) return { id: uid(), myRole: 'owner', ...r };
     // The creator is always the owner; reflect that locally so edit controls
     // are enabled before the create round-trip returns.
     const roster: Roster = { id: uid(), myRole: 'owner', ...r };
-    set((s) => ({ rosters: [...s.rosters, roster] }));
-    runSync(
-      endpoints.rosters.create(roster),
-      () => set((s) => ({ rosters: s.rosters.filter((x) => x.id !== roster.id) }))
-    );
+    const attempt = () => {
+      set((s) => ({ rosters: [...s.rosters.filter((x) => x.id !== roster.id), roster] }));
+      runSync(
+        endpoints.rosters.create(roster),
+        () => set((s) => ({ rosters: s.rosters.filter((x) => x.id !== roster.id) })),
+        attempt
+      );
+    };
+    attempt();
     return roster;
   },
   updateRoster: (id, patch) => {
@@ -196,13 +292,17 @@ export const useStore = create<Store>()((set, get) => ({
     set((s) => ({
       rosters: s.rosters.map((r) => (r.id === id ? { ...r, ...patch } : r)),
     }));
-    runSync(endpoints.rosters.update(id, patch), () => {
-      if (before) {
-        set((s) => ({
-          rosters: s.rosters.map((r) => (r.id === id ? before : r)),
-        }));
-      }
-    });
+    runSync(
+      endpoints.rosters.update(id, patch),
+      () => {
+        if (before) {
+          set((s) => ({
+            rosters: s.rosters.map((r) => (r.id === id ? before : r)),
+          }));
+        }
+      },
+      () => get().updateRoster(id, patch)
+    );
   },
   setPrimaryRoster: (id) => {
     if (get().guestMode) return;
@@ -214,8 +314,10 @@ export const useStore = create<Store>()((set, get) => ({
     set((s) => ({
       rosters: s.rosters.map((r) => ({ ...r, isPrimary: r.id === id })),
     }));
-    runSync(endpoints.rosters.update(id, { isPrimary: true }), () =>
-      set(() => ({ rosters: before }))
+    runSync(
+      endpoints.rosters.update(id, { isPrimary: true }),
+      () => set(() => ({ rosters: before })),
+      () => get().setPrimaryRoster(id)
     );
   },
   removeRoster: (id) => {
@@ -224,32 +326,45 @@ export const useStore = create<Store>()((set, get) => ({
     // Mirror the server: don't let the user delete their last owned roster.
     const owned = snapshot.rosters.filter((r) => r.myRole === 'owner');
     if (owned.length <= 1 && owned.some((r) => r.id === id)) return;
-    const removedSeries = new Set(
-      snapshot.series.filter((x) => x.rosterId === id).map((x) => x.id)
-    );
+    const roster = snapshot.rosters.find((r) => r.id === id);
+    if (!roster) return;
+    const removedPlayers = snapshot.players.filter((p) => p.rosterId === id);
+    const removedSeries = snapshot.series.filter((x) => x.rosterId === id);
+    const removedSeriesIds = new Set(removedSeries.map((x) => x.id));
+    const removedGames = snapshot.games.filter((g) => removedSeriesIds.has(g.seriesId));
     set((s) => ({
       rosters: s.rosters.filter((r) => r.id !== id),
       players: s.players.filter((p) => p.rosterId !== id),
       series: s.series.filter((x) => x.rosterId !== id),
-      games: s.games.filter((g) => !removedSeries.has(g.seriesId)),
+      games: s.games.filter((g) => !removedSeriesIds.has(g.seriesId)),
     }));
-    runSync(endpoints.rosters.remove(id), () => {
-      set(() => ({
-        rosters: snapshot.rosters,
-        players: snapshot.players,
-        series: snapshot.series,
-        games: snapshot.games,
-      }));
+    deferDelete({
+      key: `roster:${id}`,
+      message: `Roster "${roster.name}" deleted`,
+      request: () => endpoints.rosters.remove(id),
+      restore: () =>
+        set((s) => ({
+          rosters: reinsert(s.rosters, [roster], snapshot.rosters),
+          players: reinsert(s.players, removedPlayers, snapshot.players),
+          series: reinsert(s.series, removedSeries, snapshot.series),
+          games: reinsert(s.games, removedGames, snapshot.games),
+        })),
+      retry: () => get().removeRoster(id),
     });
   },
 
   addPlayer: (p) => {
     if (get().guestMode) return { id: uid(), ...p };
     const player: Player = { id: uid(), ...p };
-    set((s) => ({ players: [...s.players, player] }));
-    runSync(endpoints.players.create(player), () =>
-      set((s) => ({ players: s.players.filter((x) => x.id !== player.id) }))
-    );
+    const attempt = () => {
+      set((s) => ({ players: [...s.players.filter((x) => x.id !== player.id), player] }));
+      runSync(
+        endpoints.players.create(player),
+        () => set((s) => ({ players: s.players.filter((x) => x.id !== player.id) })),
+        attempt
+      );
+    };
+    attempt();
     return player;
   },
   updatePlayer: (id, patch) => {
@@ -258,36 +373,65 @@ export const useStore = create<Store>()((set, get) => ({
     set((s) => ({
       players: s.players.map((p) => (p.id === id ? { ...p, ...patch } : p)),
     }));
-    runSync(endpoints.players.update(id, patch), () => {
-      if (before) {
-        set((s) => ({
-          players: s.players.map((p) => (p.id === id ? before : p)),
-        }));
-      }
-    });
+    runSync(
+      endpoints.players.update(id, patch),
+      () => {
+        if (before) {
+          set((s) => ({
+            players: s.players.map((p) => (p.id === id ? before : p)),
+          }));
+        }
+      },
+      () => get().updatePlayer(id, patch)
+    );
   },
   removePlayer: (id) => {
     if (get().guestMode) return;
     const snapshot = get();
+    const player = snapshot.players.find((p) => p.id === id);
+    if (!player) return;
+    // Their stat lines, per game, to put back on undo.
+    const removedLines = new Map<string, GameStat[]>();
+    for (const g of snapshot.games) {
+      const lines = g.stats.filter((st) => st.playerId === id);
+      if (lines.length > 0) removedLines.set(g.id, lines);
+    }
     set((s) => ({
       players: s.players.filter((p) => p.id !== id),
-      games: s.games.map((g) => ({
-        ...g,
-        stats: g.stats.filter((st) => st.playerId !== id),
-      })),
+      games: s.games.map((g) =>
+        removedLines.has(g.id) ? { ...g, stats: g.stats.filter((st) => st.playerId !== id) } : g
+      ),
     }));
-    runSync(endpoints.players.remove(id), () =>
-      set(() => ({ players: snapshot.players, games: snapshot.games }))
-    );
+    deferDelete({
+      key: `player:${id}`,
+      message: `${player.name} removed`,
+      request: () => endpoints.players.remove(id),
+      restore: () =>
+        set((s) => ({
+          players: reinsert(s.players, [player], snapshot.players),
+          games: s.games.map((g) => {
+            const lines = removedLines.get(g.id);
+            if (!lines) return g;
+            const original = snapshot.games.find((x) => x.id === g.id)!;
+            return { ...g, stats: reinsert(g.stats.map(withLineId), lines.map(withLineId), original.stats.map(withLineId)).map(stripLineId) };
+          }),
+        })),
+      retry: () => get().removePlayer(id),
+    });
   },
 
   addSeries: (sIn) => {
     if (get().guestMode) return { id: uid(), ...sIn };
     const series: Series = { id: uid(), ...sIn };
-    set((s) => ({ series: [...s.series, series] }));
-    runSync(endpoints.series.create(series), () =>
-      set((s) => ({ series: s.series.filter((x) => x.id !== series.id) }))
-    );
+    const attempt = () => {
+      set((s) => ({ series: [...s.series.filter((x) => x.id !== series.id), series] }));
+      runSync(
+        endpoints.series.create(series),
+        () => set((s) => ({ series: s.series.filter((x) => x.id !== series.id) })),
+        attempt
+      );
+    };
+    attempt();
     return series;
   },
   updateSeries: (id, patch) => {
@@ -296,24 +440,39 @@ export const useStore = create<Store>()((set, get) => ({
     set((s) => ({
       series: s.series.map((x) => (x.id === id ? { ...x, ...patch } : x)),
     }));
-    runSync(endpoints.series.update(id, patch), () => {
-      if (before) {
-        set((s) => ({
-          series: s.series.map((x) => (x.id === id ? before : x)),
-        }));
-      }
-    });
+    runSync(
+      endpoints.series.update(id, patch),
+      () => {
+        if (before) {
+          set((s) => ({
+            series: s.series.map((x) => (x.id === id ? before : x)),
+          }));
+        }
+      },
+      () => get().updateSeries(id, patch)
+    );
   },
   removeSeries: (id) => {
     if (get().guestMode) return;
     const snapshot = get();
+    const series = snapshot.series.find((x) => x.id === id);
+    if (!series) return;
+    const removedGames = snapshot.games.filter((g) => g.seriesId === id);
     set((s) => ({
       series: s.series.filter((x) => x.id !== id),
       games: s.games.filter((g) => g.seriesId !== id),
     }));
-    runSync(endpoints.series.remove(id), () =>
-      set(() => ({ series: snapshot.series, games: snapshot.games }))
-    );
+    deferDelete({
+      key: `series:${id}`,
+      message: `Series vs. ${series.opponent} deleted`,
+      request: () => endpoints.series.remove(id),
+      restore: () =>
+        set((s) => ({
+          series: reinsert(s.series, [series], snapshot.series),
+          games: reinsert(s.games, removedGames, snapshot.games),
+        })),
+      retry: () => get().removeSeries(id),
+    });
   },
 
   addGame: (gIn) => {
@@ -335,9 +494,16 @@ export const useStore = create<Store>()((set, get) => ({
       return { games: [...normalized, newGame] };
     });
     const newGame = added!;
-    runSync(endpoints.games.create(newGame), () =>
-      set((s) => ({ games: s.games.filter((g) => g.id !== newGame.id) }))
-    );
+    const send = () =>
+      runSync(
+        endpoints.games.create(newGame),
+        () => set((s) => ({ games: s.games.filter((g) => g.id !== newGame.id) })),
+        () => {
+          set((s) => ({ games: [...s.games.filter((g) => g.id !== newGame.id), newGame] }));
+          send();
+        }
+      );
+    send();
     return newGame;
   },
   updateGame: (id, patch) => {
@@ -346,20 +512,30 @@ export const useStore = create<Store>()((set, get) => ({
     set((s) => ({
       games: s.games.map((g) => (g.id === id ? normalizeGame({ ...g, ...patch }) : g)),
     }));
-    runSync(endpoints.games.update(id, patch), () => {
-      if (before) {
-        set((s) => ({
-          games: s.games.map((g) => (g.id === id ? before : g)),
-        }));
-      }
-    });
+    runSync(
+      endpoints.games.update(id, patch),
+      () => {
+        if (before) {
+          set((s) => ({
+            games: s.games.map((g) => (g.id === id ? before : g)),
+          }));
+        }
+      },
+      () => get().updateGame(id, patch)
+    );
   },
   removeGame: (id) => {
     if (get().guestMode) return;
-    const before = get().games.find((g) => g.id === id);
+    const original = get().games;
+    const before = original.find((g) => g.id === id);
+    if (!before) return;
     set((s) => ({ games: s.games.filter((g) => g.id !== id) }));
-    runSync(endpoints.games.remove(id), () => {
-      if (before) set((s) => ({ games: [...s.games, before] }));
+    deferDelete({
+      key: `game:${id}`,
+      message: `${before.map} deleted`,
+      request: () => endpoints.games.remove(id),
+      restore: () => set((s) => ({ games: reinsert(s.games, [before], original) })),
+      retry: () => get().removeGame(id),
     });
   },
 
@@ -367,21 +543,29 @@ export const useStore = create<Store>()((set, get) => ({
     if (get().guestMode) {
       return {
         id: uid(),
-        createdAt: new Date().toISOString().slice(0, 10),
+        createdAt: localISODate(),
         ...rIn,
       };
     }
     const report: ScoutingReport = {
       id: uid(),
-      createdAt: new Date().toISOString().slice(0, 10),
+      createdAt: localISODate(),
       ...rIn,
     };
-    set((s) => ({ scoutingReports: [...s.scoutingReports, report] }));
-    runSync(endpoints.scoutingReports.create(report), () =>
+    const attempt = () => {
       set((s) => ({
-        scoutingReports: s.scoutingReports.filter((x) => x.id !== report.id),
-      }))
-    );
+        scoutingReports: [...s.scoutingReports.filter((x) => x.id !== report.id), report],
+      }));
+      runSync(
+        endpoints.scoutingReports.create(report),
+        () =>
+          set((s) => ({
+            scoutingReports: s.scoutingReports.filter((x) => x.id !== report.id),
+          })),
+        attempt
+      );
+    };
+    attempt();
     return report;
   },
   updateScoutingReport: (id, patch) => {
@@ -392,24 +576,35 @@ export const useStore = create<Store>()((set, get) => ({
         r.id === id ? { ...r, ...patch } : r
       ),
     }));
-    runSync(endpoints.scoutingReports.update(id, patch), () => {
-      if (before) {
-        set((s) => ({
-          scoutingReports: s.scoutingReports.map((r) =>
-            r.id === id ? before : r
-          ),
-        }));
-      }
-    });
+    runSync(
+      endpoints.scoutingReports.update(id, patch),
+      () => {
+        if (before) {
+          set((s) => ({
+            scoutingReports: s.scoutingReports.map((r) =>
+              r.id === id ? before : r
+            ),
+          }));
+        }
+      },
+      () => get().updateScoutingReport(id, patch)
+    );
   },
   removeScoutingReport: (id) => {
     if (get().guestMode) return;
-    const before = get().scoutingReports.find((r) => r.id === id);
+    const original = get().scoutingReports;
+    const before = original.find((r) => r.id === id);
+    if (!before) return;
     set((s) => ({
       scoutingReports: s.scoutingReports.filter((r) => r.id !== id),
     }));
-    runSync(endpoints.scoutingReports.remove(id), () => {
-      if (before) set((s) => ({ scoutingReports: [...s.scoutingReports, before] }));
+    deferDelete({
+      key: `report:${id}`,
+      message: `Scouting report for ${before.teamName} deleted`,
+      request: () => endpoints.scoutingReports.remove(id),
+      restore: () =>
+        set((s) => ({ scoutingReports: reinsert(s.scoutingReports, [before], original) })),
+      retry: () => get().removeScoutingReport(id),
     });
   },
 
@@ -490,15 +685,6 @@ export const useStore = create<Store>()((set, get) => ({
     );
     return { series: seriesToRemove.length, reports: reportsToRemove.length };
   },
-
-  /**
-   * resetAll/importState mutate large amounts of state at once. Rather than
-   * sync them client-side (which would require batch endpoints we don't have),
-   * we keep them as local-only utilities — they're primarily for the dev
-   * mockSeed/import flows.
-   */
-  resetAll: () => set(() => ({ ...empty, hydrated: true })),
-  importState: (next) => set(() => ({ ...empty, ...withDerived({ ...empty, ...next }), hydrated: true })),
 }));
 
 /** Minimal slice the permission selectors need; full Store satisfies it. */

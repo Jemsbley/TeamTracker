@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useDismiss } from './useDismiss';
 import { AGENTS_BY_CLASS, CLASS_LABEL } from '../constants';
 import type { AgentClass } from '../types';
 import AgentIcon from './AgentIcon';
@@ -25,23 +26,7 @@ export default function MultiAgentPicker({
   const wrapRef = useRef<HTMLDivElement>(null);
   const [shiftPx, setShiftPx] = useState(0);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  useDismiss(wrapRef, open, setOpen);
 
   useLayoutEffect(() => {
     if (!open || !wrapRef.current) {

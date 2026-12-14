@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { sortSeriesGames, useStore, canEditSeries } from '../store';
@@ -9,6 +9,7 @@ import AgentIcon from '../components/AgentIcon';
 import MapIcon from '../components/MapIcon';
 import PickBanCard from '../components/PickBanCard';
 import PlayerStatsTable from '../components/PlayerStatsTable';
+import type { StatFilters } from '../utils/stats';
 import RoundEconomyPanel from '../components/RoundEconomyPanel';
 import MatchVideosSection from '../components/MatchVideosSection';
 import VodReviewsSection from '../components/VodReviewsSection';
@@ -16,7 +17,7 @@ import TrackerImportModal from '../components/TrackerImportModal';
 import PageHeader from '../components/PageHeader';
 import {
   aggregateEconomy,
-  deriveScore,
+  effectiveScore,
   gameEconomy,
   type RoundEconomy,
 } from '../utils/rounds';
@@ -39,15 +40,22 @@ const COMPARE_LABEL: Record<CompareKey, string> = Object.fromEntries(
   COMPARE_OPTIONS.map((o) => [o.key, o.label])
 ) as Record<CompareKey, string>;
 
+/** The scoreboard counts every map and agent in the series. Module-level so
+ * PlayerStatsTable's memos aren't invalidated on every render. */
+const STATS_FILTERS: StatFilters = { map: 'all', agents: [], seriesId: 'all' };
+
 export default function SeriesDetailPage() {
   const { seriesId } = useParams();
   const navigate = useNavigate();
   const series = useStore((s) => s.series.find((x) => x.id === seriesId));
-  const games = useStore((s) =>
-    s.games.filter((g) => g.seriesId === seriesId)
-  );
   const allSeries = useStore((s) => s.series);
   const allGames = useStore((s) => s.games);
+  // Filtered here rather than in the selector, which would hand back a new
+  // array (and re-render the page) on every store update.
+  const games = useMemo(
+    () => allGames.filter((g) => g.seriesId === seriesId),
+    [allGames, seriesId]
+  );
   const players = useStore((s) => s.players);
   const scoutingReports = useStore((s) => s.scoutingReports);
   const updateSeries = useStore((s) => s.updateSeries);
@@ -89,12 +97,6 @@ export default function SeriesDetailPage() {
         r.id === series.scoutingReportId
     )
     .sort((a, b) => a.teamName.localeCompare(b.teamName));
-  const statsFilters = {
-    map: 'all' as const,
-    agents: [] as string[],
-    seriesId: 'all' as const,
-  };
-
   // --- comparison baseline: which other series' games to compare against.
   // Scoped to the same roster so we compare like-for-like lineups.
   const rosterSeries = [...allSeries]
@@ -181,7 +183,7 @@ export default function SeriesDetailPage() {
                 </span>
               )}
               {status.kind === 'in_progress' && (
-                <span className="whitespace-nowrap text-xs uppercase tracking-wider px-2 py-0.5 rounded bg-yellow-500/15 text-yellow-200">
+                <span className="whitespace-nowrap text-xs uppercase tracking-wider px-2 py-0.5 rounded bg-valorant-best/15 text-valorant-best">
                   {status.mapsFor}–{status.mapsAgainst} · first to {status.toWin}
                 </span>
               )}
@@ -198,10 +200,10 @@ export default function SeriesDetailPage() {
             {seriesMvpName && (
               <div className="text-sm text-valorant-muted mt-0.5">
                 Series MVP:{' '}
-                <span className="text-yellow-200 font-medium">
+                <span className="text-valorant-best font-medium">
                   {seriesMvpName}
                 </span>{' '}
-                <span className="whitespace-nowrap text-xs uppercase tracking-wider px-1 py-0.5 rounded bg-yellow-500/20 text-yellow-200 ml-1">
+                <span className="whitespace-nowrap text-xs uppercase tracking-wider px-1 py-0.5 rounded bg-valorant-best/20 text-valorant-best ml-1">
                   MVP
                 </span>
               </div>
@@ -319,7 +321,7 @@ export default function SeriesDetailPage() {
               <PlayerStatsTable
                 games={games}
                 players={players}
-                filters={statsFilters}
+                filters={STATS_FILTERS}
                 includeSubs
                 compareGames={baselineGames}
               />
@@ -356,11 +358,8 @@ export default function SeriesDetailPage() {
                 players={players}
                 canEdit={canEdit}
                 compareEconomy={baselineEconomy}
-                onDelete={() => {
-                  if (confirm('Delete this map and its stats?')) {
-                    removeGame(slot.game.id);
-                  }
-                }}
+                // Undoable from the toast the store shows.
+                onDelete={() => removeGame(slot.game.id)}
               />
             )
           )
@@ -458,12 +457,7 @@ function GameSlot({
     const usage = aggregateAbilities([s.abilities]);
     return usage ? [{ stat: s, usage }] : [];
   });
-  const score = deriveScore(game);
-  const finalScore =
-    score ??
-    (game.scoreFor !== undefined && game.scoreAgainst !== undefined
-      ? ([game.scoreFor, game.scoreAgainst] as [number, number])
-      : undefined);
+  const finalScore = effectiveScore(game);
   const win =
     finalScore && finalScore[0] > finalScore[1]
       ? 'win'
@@ -516,7 +510,7 @@ function GameSlot({
                 >
                   <span
                     className={`text-valorant-muted ${
-                      isMvp ? 'text-yellow-200 font-medium' : ''
+                      isMvp ? 'text-valorant-best font-medium' : ''
                     }`}
                   >
                     {p?.name ?? '?'}

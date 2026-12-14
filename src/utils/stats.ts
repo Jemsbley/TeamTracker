@@ -273,7 +273,9 @@ export function aggregateForSeries(
 export function rankItemsByStats<T>(
   items: T[],
   getAgg: (t: T) => Aggregate,
-  direction: 'best' | 'worst'
+  direction: 'best' | 'worst',
+  /** Stats to rank on; defaults to all of them. */
+  defs: StatDef[] = STAT_DEFS
 ): { item: T; agg: Aggregate; avgRank: number }[] {
   const scored = items
     .map((item) => ({ item, agg: getAgg(item) }))
@@ -283,7 +285,8 @@ export function rankItemsByStats<T>(
   const ranksByItem = new Map<T, number[]>();
   for (const s of scored) ranksByItem.set(s.item, []);
 
-  for (const def of STAT_DEFS) {
+  if (defs.length === 0) return [];
+  for (const def of defs) {
     // For ranking purposes, "best" = highest value; flip for lower-is-better.
     // Missing values (e.g. no VLR rating on hand-entered games) rank last.
     const valued = scored.map((s) => {
@@ -295,9 +298,15 @@ export function rankItemsByStats<T>(
     });
     // Sort descending: highest "good" value first.
     valued.sort((a, b) => (a.v === b.v ? 0 : b.v > a.v ? 1 : -1));
-    valued.forEach((entry, idx) => {
-      ranksByItem.get(entry.item)!.push(idx + 1);
-    });
+    // Tied values share the average of the positions they span (two items
+    // tied for 1st both get 1.5), so input order never breaks a tie.
+    for (let start = 0; start < valued.length; ) {
+      let end = start + 1;
+      while (end < valued.length && valued[end].v === valued[start].v) end += 1;
+      const rank = (start + 1 + end) / 2;
+      for (let i = start; i < end; i++) ranksByItem.get(valued[i].item)!.push(rank);
+      start = end;
+    }
   }
 
   const withAvg = scored.map((s) => {

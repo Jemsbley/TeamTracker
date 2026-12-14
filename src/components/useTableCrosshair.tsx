@@ -1,4 +1,5 @@
 import { useId, useState, type MouseEvent } from 'react';
+import { useSettingsStore } from '../settingsStore';
 
 type Hover = { section: 'thead' | 'tbody'; row: number; col: number };
 
@@ -11,11 +12,13 @@ const CELL_BG = 'rgba(255, 255, 255, 0.06)';
  * along with its whole row and column. Spread `tableProps` onto the <table>
  * (merging `className`) and render `style` anywhere next to it.
  *
- * Columns are matched by position, so this assumes no colspans.
+ * Columns are matched by position, so this assumes no colspans. Does
+ * nothing when the user has turned the crosshair off in settings.
  */
 export function useTableCrosshair() {
   const cls = `xh-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const [hover, setHover] = useState<Hover | null>(null);
+  const enabled = useSettingsStore((s) => s.settings.tableCrosshair);
 
   const onMouseOver = (e: MouseEvent<HTMLTableElement>) => {
     const cell = (e.target as HTMLElement).closest('td, th') as HTMLTableCellElement | null;
@@ -28,7 +31,7 @@ export function useTableCrosshair() {
     );
   };
 
-  const style = hover ? (
+  const style = enabled && hover ? (
     <style>{`
       .${cls} > ${hover.section} > tr:nth-child(${hover.row + 1}) > * { background-color: ${LINE_BG}; }
       .${cls} > * > tr > :nth-child(${hover.col + 1}) { background-color: ${LINE_BG}; }

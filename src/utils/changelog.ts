@@ -23,6 +23,19 @@ export function formatReleaseDate(iso: string): string {
 // Newest first.
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.6.1',
+    date: '2026-12-14',
+    title: 'Make it yours',
+    changes: [
+      'Click your name in the top bar for Settings, now with an Appearance and Layout tab saved to your account: pick your flair and best-stat colors, turn on colorblind-friendly colors, compact tables, the hover crosshair or the ? help tips',
+      'Choose which stats show anywhere on the site (this replaces the Players table\'s column menu), show only maps in the current or a hand-picked map pool, leave substitutes out by default, and set a default series format and date range',
+      'Loads much faster, especially on phones: data arrives compressed, images are a fraction of their old size, and each page loads only when you open it',
+      'New tools: search everything with Ctrl/Cmd+K, save filters as named views, copy a link or copy scoreboards and scouting summaries as images, and compare a player with a teammate or another period on the Players page',
+      'Deleting shows an Undo button for a few seconds, confirmations are in-app dialogs instead of browser pop-ups, a failed save offers Retry, and ? help tips open on tap on phones',
+      'Fixes: overtime rounds count on the side you actually played, accepting a higher-role invite promotes you, dates no longer jump to tomorrow in the evening, names can\'t be blank, a map with no round results shows its typed score, tied maps rank equally, and an unreadable scouting match is skipped and noted instead of stopping the upload',
+    ],
+  },
+  {
     version: '1.6.0',
     date: '2026-12-09',
     title: 'Works on phones',

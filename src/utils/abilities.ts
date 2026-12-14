@@ -47,7 +47,9 @@ export function aggregateAbilities(list: Array<AbilityCasts | undefined>): Abili
   };
 }
 
-const iconModules = import.meta.glob('../assets/abilities/*/*.png', {
+// WebP made by scripts/optimize-images.mjs; a PNG that hasn't been through it
+// yet still resolves (just heavier).
+const iconModules = import.meta.glob('../assets/abilities/*/*.{webp,png}', {
   eager: true,
   query: '?url',
   import: 'default',
@@ -56,7 +58,7 @@ const iconModules = import.meta.glob('../assets/abilities/*/*.png', {
 const iconMap: Record<string, string> = {};
 for (const [path, url] of Object.entries(iconModules)) {
   const parts = path.split('/');
-  const slot = (parts.pop() ?? '').replace(/\.png$/i, '');
+  const slot = (parts.pop() ?? '').replace(/\.(webp|png)$/i, '');
   const agent = parts.pop() ?? '';
   iconMap[`${agentKey(agent)}:${slot}`] = url;
 }

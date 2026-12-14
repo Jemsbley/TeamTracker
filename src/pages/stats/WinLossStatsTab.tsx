@@ -7,14 +7,17 @@ import {
   STAT_DEFS,
   aggregateForGame,
   aggregateForSeries,
+  fmtPct,
+  gameMatches,
   gameOutcome,
   rankItemsByStats,
   seriesOutcome,
   type Aggregate,
+  type StatDef,
   type StatFilters,
 } from '../../utils/stats';
-import { gameMatches } from '../../utils/stats';
-import { aggregateEconomy, deriveScore, type RoundEconomy } from '../../utils/rounds';
+import { useHiddenStats } from '../../settingsStore';
+import { aggregateEconomy, effectiveScore, type RoundEconomy } from '../../utils/rounds';
 import { computePickOutcomes } from '../../utils/mapStats';
 import type { Game, Player, Series, ValorantMap } from '../../types';
 
@@ -55,6 +58,11 @@ export default function WinLossStatsTab({
   includeSubs,
   outcome,
 }: Props) {
+  const hiddenStats = useHiddenStats();
+  const statDefs = useMemo(
+    () => STAT_DEFS.filter((d) => !hiddenStats.has(d.key)),
+    [hiddenStats]
+  );
   const [mode, setMode] = useQueryState(
     'wlMode',
     parseAsStringEnum<Mode>(['map', 'series']).withDefault('map')
@@ -139,15 +147,17 @@ export default function WinLossStatsTab({
       return rankItemsByStats(
         winningMaps,
         (g) => aggregateForGame(g, filters),
-        'best'
+        'best',
+        statDefs
       );
     }
     return rankItemsByStats(
       matchingSeries,
       (s) => aggregateForSeries(s, scopedGames, filters),
-      'best'
+      'best',
+      statDefs
     );
-  }, [mode, winningMaps, matchingSeries, scopedGames, filters]);
+  }, [mode, winningMaps, matchingSeries, scopedGames, filters, statDefs]);
 
   // Build unified metrics list once for slice vs baseline.
   const metrics = useMemo(
@@ -158,8 +168,9 @@ export default function WinLossStatsTab({
         baselineGames,
         baselineAgg,
         scopedSeries,
+        statDefs,
       }),
-    [sliceGames, aggForMode, baselineGames, baselineAgg, scopedSeries]
+    [sliceGames, aggForMode, baselineGames, baselineAgg, scopedSeries, statDefs]
   );
 
   const sortedPercent = useMemo(
@@ -195,7 +206,7 @@ export default function WinLossStatsTab({
             onClick={() => setMode('map')}
             className={`px-3 py-1 text-sm ${
               mode === 'map'
-                ? 'bg-valorant-red text-white'
+                ? 'bg-valorant-red text-valorant-onflair'
                 : 'bg-valorant-panel2/40 text-valorant-muted hover:text-white'
             }`}
           >
@@ -206,7 +217,7 @@ export default function WinLossStatsTab({
             onClick={() => setMode('series')}
             className={`px-3 py-1 text-sm ${
               mode === 'series'
-                ? 'bg-valorant-red text-white'
+                ? 'bg-valorant-red text-valorant-onflair'
                 : 'bg-valorant-panel2/40 text-valorant-muted hover:text-white'
             }`}
           >
@@ -342,10 +353,7 @@ function RankedMaps({
         {items.map(({ item: g, avgRank }, idx) => {
           const ser = seriesById.get(g.seriesId);
           const sc =
-            deriveScore(g) ??
-            (g.scoreFor !== undefined && g.scoreAgainst !== undefined
-              ? ([g.scoreFor, g.scoreAgainst] as [number, number])
-              : undefined);
+            effectiveScore(g);
           return (
             <Link
               key={g.id}
@@ -512,7 +520,7 @@ function averageAggregates(aggs: Aggregate[]): Aggregate {
   return out;
 }
 
-const pctFmt = (v: number) => (isFinite(v) ? `${v.toFixed(0)}%` : '–');
+const pctFmt = (v: number) => fmtPct(v, 0);
 
 /** Build the full ranked-metric list for a win/loss slice. */
 function buildMetrics({
@@ -521,12 +529,15 @@ function buildMetrics({
   baselineGames,
   baselineAgg,
   scopedSeries,
+  statDefs,
 }: {
   sliceGames: Game[];
   sliceAgg: Aggregate;
   baselineGames: Game[];
   baselineAgg: Aggregate;
   scopedSeries: Series[];
+  /** Player stats to include (the ones not hidden in settings). */
+  statDefs: StatDef[];
 }): Metric[] {
   const sliceEcon = aggregateEconomy(sliceGames);
   const baseEcon = aggregateEconomy(baselineGames);
@@ -536,8 +547,8 @@ function buildMetrics({
 
   const out: Metric[] = [];
 
-  // Player stats — one metric per STAT_DEFS entry.
-  for (const def of STAT_DEFS) {
+  // Player stats — one metric per visible STAT_DEFS entry.
+  for (const def of statDefs) {
     out.push({
       key: `stat:${def.key}`,
       label: def.label,

@@ -5,10 +5,54 @@ import { useStore } from '../store';
 import PageHeader from '../components/PageHeader';
 import DateRangePicker from '../components/DateRangePicker';
 import { me } from '../api/endpoints';
+import { parseAsStringEnum, useQueryState } from 'nuqs';
+import AppearanceSettings from './settings/AppearanceSettings';
+import { confirmDialog, promptDialog } from '../dialogStore';
+import { toast } from '../toastStore';
 
 type ClearMode = 'all' | 'filtered';
 
+const TABS = [
+  { key: 'account', label: 'Account' },
+  { key: 'appearance', label: 'Appearance and Layout' },
+] as const;
+type TabKey = (typeof TABS)[number]['key'];
+
 export default function SettingsPage() {
+  const user = useAuth((s) => s.user);
+  const [tab, setTab] = useQueryState(
+    'tab',
+    parseAsStringEnum<TabKey>(TABS.map((t) => t.key)).withDefault('account')
+  );
+  if (!user) return null;
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-6">
+      <PageHeader title="Settings" description={`Signed in with Google as ${user.email}`} />
+      <div className="flex gap-1 border-b border-white/10" role="tablist">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={`-mb-px px-3 py-2 text-sm font-semibold border-b-2 transition-colors ${
+              tab === t.key
+                ? 'border-valorant-red text-white'
+                : 'border-transparent text-valorant-muted hover:text-white'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === 'account' ? <AccountSettings /> : <AppearanceSettings />}
+    </div>
+  );
+}
+
+function AccountSettings() {
   const user = useAuth((s) => s.user);
   const setUser = useAuth((s) => s.setUser);
   const logout = useAuth((s) => s.logout);
@@ -48,23 +92,40 @@ export default function SettingsPage() {
     }
   };
 
-  const onClearData = () => {
+  /** Confirm, then make the user type DELETE. True only if they did both. */
+  const confirmWipe = async (message: string) => {
+    const ok = await confirmDialog({
+      title: 'Permanently delete data?',
+      message,
+      confirmLabel: 'Continue',
+      danger: true,
+    });
+    if (!ok) return false;
+    const typed = await promptDialog({
+      title: 'Type DELETE to confirm',
+      label: 'Confirmation',
+      placeholder: 'DELETE',
+      confirmLabel: 'Delete',
+      danger: true,
+      validate: (v) => (v === 'DELETE' ? null : 'Type DELETE in all caps to confirm.'),
+    });
+    return typed === 'DELETE';
+  };
+
+  const onClearData = async () => {
     if (clearMode === 'all') {
       const owned = rosters.filter((r) => r.myRole === 'owner');
       const ownedPlayers = players.filter((p) =>
         owned.some((r) => r.id === p.rosterId)
       );
       if (
-        !confirm(
-          `This will permanently delete EVERYTHING: ${owned.length} roster(s), ${ownedPlayers.length} player(s), and all their series and stats.\n\nAre you sure?`
-        )
+        !(await confirmWipe(
+          `This deletes EVERYTHING: ${owned.length} roster(s), ${ownedPlayers.length} player(s), and all their series and stats.`
+        ))
       )
         return;
-      if (prompt('Type DELETE in all caps to confirm:') !== 'DELETE') {
-        alert('Cancelled.');
-        return;
-      }
       clearAllData();
+      toast({ kind: 'success', message: 'All your data was deleted.' });
       return;
     }
 
@@ -81,38 +142,37 @@ export default function SettingsPage() {
       ? scopeParts.join(', ')
       : 'ALL series, games, and scouting reports you have access to';
     if (
-      !confirm(
-        `This will permanently delete series, games, and scouting reports matching: ${scopeDesc}.\n\nAre you sure?`
-      )
+      !(await confirmWipe(
+        `This deletes series, games, and scouting reports matching: ${scopeDesc}.`
+      ))
     )
       return;
-    if (prompt('Type DELETE in all caps to confirm:') !== 'DELETE') {
-      alert('Cancelled.');
-      return;
-    }
     const result = clearFilteredData({
       rosterId: clearRosterId || undefined,
       startDate: clearStart || undefined,
       endDate: clearEnd || undefined,
     });
-    alert(
-      `Deleted ${result.series} series and ${result.reports} scouting report(s).`
-    );
+    toast({
+      kind: 'success',
+      message: `Deleted ${result.series} series and ${result.reports} scouting report(s).`,
+    });
   };
 
   const deleteAccount = async () => {
-    if (
-      !confirm(
-        'Delete your account permanently? This removes the rosters you created and all their data. This cannot be undone.'
-      )
-    )
-      return;
+    const ok = await confirmDialog({
+      title: 'Delete your account?',
+      message: 'This removes the rosters you created and all their data. It cannot be undone.',
+      confirmLabel: 'Delete account',
+      danger: true,
+    });
+    if (!ok) return;
     setError(null);
     setDeleting(true);
     try {
       await me.remove();
-      logout();
+      // Drop local state (and any unsent deletes) before logout would send them.
       clearLocal();
+      logout();
       navigate('/login', { replace: true });
     } catch (err) {
       setError((err as Error).message);
@@ -121,12 +181,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="max-w-lg mx-auto space-y-8">
-      <PageHeader
-        title="Account settings"
-        description={`Signed in with Google as ${user.email}`}
-      />
-
+    <div className="max-w-lg space-y-8">
       <form onSubmit={saveUsername} className="space-y-3">
         <label className="block text-sm text-valorant-muted">Username</label>
         <input
@@ -139,7 +194,7 @@ export default function SettingsPage() {
         <button
           type="submit"
           disabled={savingName || username.trim().length === 0}
-          className="px-3 py-2 rounded bg-valorant-red text-white font-medium disabled:opacity-50"
+          className="px-3 py-2 rounded bg-valorant-red text-valorant-onflair font-medium disabled:opacity-50"
         >
           {savingName ? 'Saving…' : 'Save username'}
         </button>
@@ -170,7 +225,7 @@ export default function SettingsPage() {
               onClick={() => setClearMode('all')}
               className={`px-3 py-1.5 text-sm ${
                 clearMode === 'all'
-                  ? 'bg-valorant-red text-white'
+                  ? 'bg-valorant-red text-valorant-onflair'
                   : 'bg-valorant-panel2 text-valorant-muted hover:text-white'
               }`}
             >
@@ -181,7 +236,7 @@ export default function SettingsPage() {
               onClick={() => setClearMode('filtered')}
               className={`px-3 py-1.5 text-sm ${
                 clearMode === 'filtered'
-                  ? 'bg-valorant-red text-white'
+                  ? 'bg-valorant-red text-valorant-onflair'
                   : 'bg-valorant-panel2 text-valorant-muted hover:text-white'
               }`}
             >

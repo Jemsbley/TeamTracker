@@ -1,17 +1,22 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import MapIcon from './MapIcon';
 import WriteButton, { WRITE_TOOLTIP } from './WriteButton';
 import { sortSeriesGames, useStore, canEditSeries } from '../store';
 import type { Game, Series, VodReview } from '../types';
 import { uid } from '../utils/uid';
+import { safeHref } from '../utils/url';
+import { toast } from '../toastStore';
 
 type Props = {
   series: Series;
 };
 
 export default function VodReviewsSection({ series }: Props) {
-  const games = useStore((s) =>
-    s.games.filter((g) => g.seriesId === series.id)
+  // Filtered outside the selector so unrelated store updates don't re-render.
+  const allGames = useStore((s) => s.games);
+  const games = useMemo(
+    () => allGames.filter((g) => g.seriesId === series.id),
+    [allGames, series.id]
   );
   const updateSeries = useStore((s) => s.updateSeries);
   const canEdit = useStore((s) => canEditSeries(s, series.id));
@@ -64,10 +69,12 @@ export default function VodReviewsSection({ series }: Props) {
           canEdit={canEdit}
           onUpdate={(patch) => updateReview(r.id, patch)}
           onRemove={() => {
-            if (
-              confirm('Delete this VOD review and all of its takeaways?')
-            )
-              removeReview(r.id);
+            const before = reviews;
+            removeReview(r.id);
+            toast({
+              message: 'VOD review deleted',
+              action: { label: 'Undo', onClick: () => updateSeries(series.id, { vodReviews: before }) },
+            });
           }}
         />
       ))}
@@ -152,7 +159,7 @@ function ReviewCard({
       </div>
       {review.url && (
         <a
-          href={review.url}
+          href={safeHref(review.url)}
           target="_blank"
           rel="noopener noreferrer"
           className="text-xs text-valorant-red hover:underline inline-block break-all"

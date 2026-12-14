@@ -41,6 +41,9 @@ export type Round = {
   planted?: boolean;
   /** Only meaningful for rounds 4-12 of each half and OT. Auto-derived otherwise. */
   category?: RoundCategoryUser;
+  /** The side we played, when the match data shows it (tracker.gg imports;
+   * see detectRoundSides). Unset = worked out from the starting side. */
+  side?: Side;
 };
 
 /** Per-roster access level for the current user. */
@@ -84,6 +87,54 @@ export const FORMAT_TO_WIN: Record<SeriesFormat, number> = {
   BO1: 1,
   BO3: 2,
   BO5: 3,
+};
+
+/** How the analytics pages' date filter starts when the URL has none. */
+export type DefaultDateRange = 'all' | '30d' | '60d' | '90d' | '180d' | '365d' | 'since';
+
+/**
+ * Personal display preferences, saved per account (User.settings, a JSON
+ * column). Stored values may be partial or stale: read them through
+ * normalizeSettings in utils/settings.ts.
+ */
+export type UserSettings = {
+  /** Accent color id (FLAIR_COLORS). */
+  flair: string;
+  /** Best-stat highlight color id (BEST_COLORS). */
+  best: string;
+  /** Base stat keys (BASE_STATS) hidden everywhere stats are shown. */
+  hiddenStats: string[];
+  /** Drop maps outside the map pool from analytics pages. */
+  currentPoolOnly: boolean;
+  /** Where that pool comes from: the latest series' pick/ban pool, or
+   * `customPool` chosen in settings. */
+  poolSource: 'latest' | 'custom';
+  /** Up to 7 maps, used when poolSource is 'custom'. */
+  customPool: ValorantMap[];
+  /** Stats page starts with "Include substitutes" unchecked. */
+  excludeSubsByDefault: boolean;
+  defaultSeriesFormat: SeriesFormat;
+  defaultDateRange: DefaultDateRange;
+  /** ISO yyyy-mm-dd, used when defaultDateRange is 'since'. */
+  defaultSince: string | null;
+  compactTables: boolean;
+  hideHelpTips: boolean;
+  tableCrosshair: boolean;
+  /** Swap red/green for a colorblind-safe orange/blue everywhere. */
+  colorblind: boolean;
+  /** Named filter sets for the analytics pages (see SavedView). */
+  savedViews: SavedView[];
+};
+
+/** A saved analytics view: a page plus its query string (every filter lives
+ * in the URL), reopened from the Views menu. */
+export type SavedView = {
+  id: string;
+  name: string;
+  /** Route path, e.g. "/" or "/maps". */
+  path: string;
+  /** Query string including the leading "?", or "". */
+  search: string;
 };
 
 export type SeriesPickBan = {

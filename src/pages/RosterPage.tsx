@@ -7,6 +7,8 @@ import { defaultRosterId } from '../utils/rosters';
 import PageHeader from '../components/PageHeader';
 import RosterSharing from '../components/RosterSharing';
 import WriteButton, { WRITE_TOOLTIP } from '../components/WriteButton';
+import { alertDialog, confirmDialog, promptDialog } from '../dialogStore';
+import { toast } from '../toastStore';
 
 export default function RosterPage() {
   const rosters = useStore((s) => s.rosters);
@@ -63,34 +65,35 @@ export default function RosterPage() {
     setName('');
   };
 
-  const onAddRoster = () => {
-    const n = prompt('Roster name?', `Roster ${rosters.length + 1}`);
+  const onAddRoster = async () => {
+    const n = await askRosterName('New roster', `Roster ${rosters.length + 1}`, 'Create');
     if (!n) return;
-    const r = addRoster({ name: n.trim() });
+    const r = addRoster({ name: n });
     setActiveRosterId(r.id);
   };
 
-  const onRenameRoster = () => {
+  const onRenameRoster = async () => {
     if (!activeRoster) return;
-    const n = prompt('Rename roster:', activeRoster.name);
+    const n = await askRosterName('Rename roster', activeRoster.name, 'Rename');
     if (!n) return;
-    updateRoster(activeRoster.id, { name: n.trim() });
+    updateRoster(activeRoster.id, { name: n });
   };
 
-  const onDeleteRoster = () => {
+  const onDeleteRoster = async () => {
     if (!activeRoster) return;
     if (rosters.length <= 1) {
-      alert("Can't delete the last roster.");
+      await alertDialog({ title: "Can't delete the last roster" });
       return;
     }
     const psCount = players.filter((p) => p.rosterId === activeRoster.id).length;
     const sCount = series.filter((s) => s.rosterId === activeRoster.id).length;
-    if (
-      !confirm(
-        `Delete roster "${activeRoster.name}"? This will also remove ${psCount} player(s), ${sCount} series, and all their stats.`
-      )
-    )
-      return;
+    const ok = await confirmDialog({
+      title: `Delete roster "${activeRoster.name}"?`,
+      message: `This also removes ${psCount} player(s), ${sCount} series, and all their stats.`,
+      confirmLabel: 'Delete roster',
+      danger: true,
+    });
+    if (!ok) return;
     removeRoster(activeRoster.id);
   };
 
@@ -114,7 +117,7 @@ export default function RosterPage() {
               onClick={() => setActiveRosterId(r.id)}
               className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
                 activeRoster?.id === r.id
-                  ? 'bg-valorant-red text-white'
+                  ? 'bg-valorant-red text-valorant-onflair'
                   : 'bg-valorant-panel2 text-valorant-accent hover:bg-valorant-panel'
               }`}
             >
@@ -142,21 +145,23 @@ export default function RosterPage() {
           <button
             type="button"
             className="btn-ghost"
-            onClick={() => {
-              if (
-                !confirm(
-                  'Generate 20 mock series in the current roster (3 BO1, 15 BO3, 2 BO5; 6 maps go to OT)? Existing data will be kept.'
-                )
-              )
-                return;
+            onClick={async () => {
+              const ok = await confirmDialog({
+                title: 'Generate mock data?',
+                message:
+                  'Adds 20 mock series to the current roster (3 BO1, 15 BO3, 2 BO5; 6 maps go to OT). Existing data is kept.',
+                confirmLabel: 'Generate',
+              });
+              if (!ok) return;
               try {
                 if (!activeRoster) throw new Error('Pick a roster first.');
                 const r = generateMockSeries(activeRoster.id);
-                alert(
-                  `Added ${r.added.series} series, ${r.added.games} maps (${r.added.otGames} OT) to "${activeRoster.name}".`
-                );
+                toast({
+                  kind: 'success',
+                  message: `Added ${r.added.series} series, ${r.added.games} maps (${r.added.otGames} OT) to "${activeRoster.name}".`,
+                });
               } catch (err) {
-                alert((err as Error).message);
+                toast({ kind: 'error', message: (err as Error).message });
               }
             }}
           >
@@ -225,7 +230,7 @@ export default function RosterPage() {
                   disabled={!canEdit}
                   title={!canEdit ? WRITE_TOOLTIP : undefined}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Phantom"
+                  placeholder="Name"
                 />
               </div>
               <div>
@@ -303,13 +308,14 @@ export default function RosterPage() {
                     <td className="table-cell">
                       <WriteButton
                         canEdit={canEdit}
-                        onClick={() => {
-                          if (
-                            confirm(
-                              `Remove ${p.name}? Their stats will be removed from all games.`
-                            )
-                          )
-                            removePlayer(p.id);
+                        onClick={async () => {
+                          const ok = await confirmDialog({
+                            title: `Remove ${p.name}?`,
+                            message: 'Their stats will be removed from all games.',
+                            confirmLabel: 'Remove player',
+                            danger: true,
+                          });
+                          if (ok) removePlayer(p.id);
                         }}
                         className="btn-danger"
                       >
@@ -329,4 +335,20 @@ export default function RosterPage() {
       )}
     </div>
   );
+}
+
+/**
+ * Ask for a roster name. Resolves the trimmed name, or null if cancelled; a
+ * blank name is refused in the dialog itself.
+ */
+async function askRosterName(title: string, defaultValue: string, confirmLabel: string) {
+  const input = await promptDialog({
+    title,
+    label: 'Roster name',
+    defaultValue,
+    confirmLabel,
+    validate: (v) =>
+      v.trim() ? null : 'Roster names must include at least one non-space character.',
+  });
+  return input === null ? null : input.trim();
 }

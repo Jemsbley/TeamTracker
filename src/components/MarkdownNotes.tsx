@@ -47,7 +47,7 @@ export default function MarkdownNotes({ title, value, canEdit, onSave, emptyText
                   type="button"
                   onClick={() => setTab(t)}
                   className={`px-2.5 py-1 rounded text-xs font-semibold capitalize transition-colors ${
-                    tab === t ? 'bg-valorant-red text-white' : 'text-valorant-accent hover:bg-white/5'
+                    tab === t ? 'bg-valorant-red text-valorant-onflair' : 'text-valorant-accent hover:bg-white/5'
                   }`}
                 >
                   {t}

@@ -4,10 +4,9 @@ type Props = {
   agent: string;
   size?: number;
   className?: string;
-  title?: string;
 };
 
-export default function AgentIcon({ agent, size = 20, className, title }: Props) {
+export default function AgentIcon({ agent, size = 20, className }: Props) {
   const url = agentIconUrl(agent);
   const style = { width: size, height: size };
   if (!url) {
@@ -15,7 +14,7 @@ export default function AgentIcon({ agent, size = 20, className, title }: Props)
       <span
         className={`inline-flex items-center justify-center rounded-sm bg-white/5 text-xs text-valorant-muted ${className ?? ''}`}
         style={style}
-        title={title ?? agent}
+        title={agent}
       >
         ?
       </span>
@@ -25,7 +24,7 @@ export default function AgentIcon({ agent, size = 20, className, title }: Props)
     <img
       src={url}
       alt={agent}
-      title={title ?? agent}
+      title={agent}
       className={`inline-block rounded-sm object-cover bg-valorant-panel2 ${className ?? ''}`}
       style={style}
     />

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import MapIcon from '../../components/MapIcon';
 import PlayerStatsTable from '../../components/PlayerStatsTable';
 import RoundEconomyPanel from '../../components/RoundEconomyPanel';
-import { aggregateEconomy, deriveScore } from '../../utils/rounds';
+import { aggregateEconomy, effectiveScore } from '../../utils/rounds';
 import { computePickOutcomes } from '../../utils/mapStats';
 import { gameOutcome, seriesOutcome } from '../../utils/stats';
 import type { Game, Player, Series } from '../../types';
@@ -166,10 +166,7 @@ function RecentMaps({ games, series }: { games: Game[]; series: Series[] }) {
         {sorted.map((g) => {
           const ser = seriesById.get(g.seriesId);
           const score =
-            deriveScore(g) ??
-            (g.scoreFor !== undefined && g.scoreAgainst !== undefined
-              ? ([g.scoreFor, g.scoreAgainst] as [number, number])
-              : undefined);
+            effectiveScore(g);
           const win =
             score && score[0] > score[1]
               ? 'win'

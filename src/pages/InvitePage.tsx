@@ -103,7 +103,7 @@ export default function InvitePage() {
             <button
               onClick={accept}
               disabled={accepting}
-              className="w-full px-3 py-2 rounded bg-valorant-red text-white font-medium disabled:opacity-50"
+              className="w-full px-3 py-2 rounded bg-valorant-red text-valorant-onflair font-medium disabled:opacity-50"
             >
               {accepting ? 'Joining…' : 'Accept invite'}
             </button>

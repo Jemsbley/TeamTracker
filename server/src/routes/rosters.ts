@@ -3,11 +3,13 @@ import { z } from 'zod';
 import { prisma } from '../prisma.js';
 import { asyncHandler, HttpError, uid } from '../util.js';
 import { requireRosterAccess } from '../access.js';
+import { deleteOrphanedReports } from '../users.js';
 
 export const rostersRouter = Router();
 
 const rosterBody = z.object({
-  name: z.string().min(1).max(200),
+  // Trimmed, so a name of only spaces is rejected.
+  name: z.string().trim().min(1).max(200),
   notes: z.string().max(10000).optional(),
   isPrimary: z.boolean().optional(),
 });
@@ -124,7 +126,10 @@ rostersRouter.delete(
 
     // onDelete: Cascade removes players/series/games and memberships rooted at
     // this roster, so we don't need to fan out manually here.
-    await prisma.roster.delete({ where: { id: rosterId } });
+    await prisma.$transaction([
+      prisma.roster.delete({ where: { id: rosterId } }),
+      deleteOrphanedReports(),
+    ]);
     res.status(204).end();
   })
 );

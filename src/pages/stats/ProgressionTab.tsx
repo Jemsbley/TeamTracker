@@ -3,6 +3,8 @@ import { parseAsArrayOf, parseAsString, useQueryState } from 'nuqs';
 import { aggregateEconomy, pct, type RoundEconomy } from '../../utils/rounds';
 import type { Game } from '../../types';
 import { TRADE_RATE_KEYS, TRADE_STAT_INFO, tradeFraction } from '../../utils/trades';
+import { useHiddenStats, useSettings } from '../../settingsStore';
+import { flairColor } from '../../utils/settings';
 
 type Props = {
   filteredGames: Game[];
@@ -51,9 +53,8 @@ const STAT_DEFS: StatDef[] = [
   ),
 ];
 
-/** The primary stat uses the brand red; up to four comparison stats cycle
- * through these distinct, theme-consistent hues. */
-const PRIMARY_COLOR = '#FF4655'; // valorant-red
+/** The primary stat uses the user's flair color; up to four comparison stats
+ * cycle through these distinct, theme-consistent hues. */
 const COMPARE_COLORS = ['#38BDF8', '#7AD6C0', '#FFD166', '#9B8FFF'];
 const MAX_COMPARE = COMPARE_COLORS.length;
 
@@ -129,7 +130,15 @@ export default function ProgressionTab({ filteredGames, onSelectRange }: Props) 
     parseAsArrayOf(parseAsString).withDefault([])
   );
 
-  const stat = STAT_DEFS.find((s) => s.key === statKey) ?? STAT_DEFS[0];
+  // Trade stats count as base stats, so the user can hide them in settings.
+  const hiddenStats = useHiddenStats();
+  const statDefs = useMemo(
+    () => STAT_DEFS.filter((d) => !hiddenStats.has(`${d.key}Pct`)),
+    [hiddenStats]
+  );
+  const primaryColor = flairColor(useSettings().flair).hex;
+
+  const stat = statDefs.find((s) => s.key === statKey) ?? statDefs[0];
 
   // Resolve comparison keys to defs: drop unknown keys, anything equal to the
   // primary, and de-duplicate (keeps URL tampering from breaking the chart).
@@ -138,14 +147,14 @@ export default function ProgressionTab({ filteredGames, onSelectRange }: Props) 
     const out: StatDef[] = [];
     for (const key of compareKeys) {
       if (seen.has(key)) continue;
-      const def = STAT_DEFS.find((s) => s.key === key);
+      const def = statDefs.find((s) => s.key === key);
       if (!def) continue;
       seen.add(key);
       out.push(def);
       if (out.length >= MAX_COMPARE) break;
     }
     return out;
-  }, [compareKeys, stat.key]);
+  }, [compareKeys, stat.key, statDefs]);
 
   const weeks = useMemo(() => buildWeeks(filteredGames), [filteredGames]);
 
@@ -160,7 +169,7 @@ export default function ProgressionTab({ filteredGames, onSelectRange }: Props) 
     return defs.map((def, idx) => ({
       key: def.key,
       label: def.label,
-      color: idx === 0 ? PRIMARY_COLOR : COMPARE_COLORS[idx - 1],
+      color: idx === 0 ? primaryColor : COMPARE_COLORS[idx - 1],
       points: weekEcons.map((econ) => {
         const { wins, total } = def.get(econ);
         return {
@@ -170,7 +179,7 @@ export default function ProgressionTab({ filteredGames, onSelectRange }: Props) 
         };
       }),
     }));
-  }, [weekEcons, stat, compareStats]);
+  }, [weekEcons, stat, compareStats, primaryColor]);
 
   const sampleCount = series.reduce(
     (sum, s) => sum + s.points.filter((p) => p.value !== null).length,
@@ -182,14 +191,14 @@ export default function ProgressionTab({ filteredGames, onSelectRange }: Props) 
   const allSelectedKeys = [stat.key, ...compareKeyList];
 
   // Stats not yet picked (as primary or comparison) — the only addable ones.
-  const availableStats = STAT_DEFS.filter(
+  const availableStats = statDefs.filter(
     (s) => !allSelectedKeys.includes(s.key)
   );
 
   /** Options for a dropdown currently showing `currentKey`: every stat except
    * those already chosen in another dropdown. */
   const optionsFor = (currentKey: string) =>
-    STAT_DEFS.filter(
+    statDefs.filter(
       (s) => s.key === currentKey || !allSelectedKeys.includes(s.key)
     );
 

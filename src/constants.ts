@@ -78,7 +78,8 @@ export const CLASS_COLOR: Record<AgentClass, string> = {
 export const PLAYERS_PER_GAME = 5;
 
 /** Ability names per agent by keybind slot, matching the icons in
- * src/assets/abilities/<Agent>/<slot>.png (both from valorant-api.com). */
+ * src/assets/abilities/<Agent>/<slot>.webp (both from valorant-api.com; run
+ * `node scripts/optimize-images.mjs` after adding a new PNG). */
 export const AGENT_ABILITIES: Record<string, { c: string; q: string; e: string; x: string }> = {
   Astra: { c: 'Gravity Well', q: 'Nova Pulse', e: 'Nebula', x: 'Cosmic Divide' },
   Breach: { c: 'Aftershock', q: 'Flashpoint', e: 'Fault Line', x: 'Rolling Thunder' },

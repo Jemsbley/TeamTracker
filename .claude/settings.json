@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/scripts/claude-verify.sh",
+            "timeout": 600,
+            "statusMessage": "Running every test suite before handing off…"
+          }
+        ]
+      }
+    ]
+  }
+}

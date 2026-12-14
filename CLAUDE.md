@@ -74,7 +74,9 @@ sweep and report findings plainly, including the ones you didn't act on.
   scouting, heatmap math, tracker import — components stay presentational and
   call into these.
 - **Maps and agents come from [constants.ts](src/constants.ts)**, with art in
-  `src/assets/`. New agent or map = add it there, add the image, done.
+  `src/assets/`. New agent or map = add it there, add the image, then run
+  `node scripts/optimize-images.mjs` (it resizes portraits and converts art
+  to WebP; a raw PNG works but ships megabytes).
 - **Every user-visible change ships with a changelog entry — always, without
   being asked.** The version chip in the header shows `CHANGELOG[0].version`
   from [changelog.ts](src/utils/changelog.ts) and opens a modal listing every
@@ -95,10 +97,61 @@ sweep and report findings plainly, including the ones you didn't act on.
   `changelogs/<issue-number>-changelog.md` (see the existing ones for shape).
   Commit messages are short and lowercase; don't commit or push unless I ask.
 
-## Verifying work
+## Testing and verifying work
 
-There is no test suite, and I don't want one invented mid-feature, though there will be a test suite implementation and github action eventually. Verification
-means: `npm run build` (that's `tsc -b`, the real type check) and, for anything
-visual or interactive, actually running the app — `npm start` from the repo root
-brings up Postgres in Docker, the API on :4000, and the frontend on :5173. If
-you changed something I can see, say what I should click to see it.
+There are two test suites, and CI (`.github/workflows/ci.yml`) runs both on
+every pull request and every push to `main`:
+
+- **Frontend** — Vitest + Testing Library in jsdom, in `tests/`:
+  `tests/utils/` (pure logic in `src/utils/`), `tests/store/` (stores),
+  `tests/components/`, `tests/pages/` (rendered with real routing and URL
+  state via `tests/helpers.tsx`). Run `npm test` from the repo root;
+  `npm run typecheck:tests` type-checks them.
+- **Backend** — Vitest + supertest against a real Postgres, in `server/tests/`,
+  one file per route area. Run `npm test` in `server/` (needs the Docker
+  Postgres from `npm start`); `npm run typecheck` type-checks them. The suite
+  builds a separate `teamtracker_test` database from `prisma/migrations` and
+  wipes it before every test. It refuses any database whose name doesn't end
+  in `_test`, so never point it at the dev database.
+
+CI also runs both builds and fails if `prisma/migrations` doesn't reproduce
+`schema.prisma` exactly, so a schema change without its migration can't merge.
+
+**Every meaningful change updates the tests in the same change, without being
+asked.** Treat a change as incomplete until:
+- New behavior has tests: a new util gets unit tests, a new route gets tests
+  for success, validation errors, and the full role matrix (owner, editor,
+  viewer, non-member, signed-out), and a new page or setting gets a render
+  test plus tests for what it does.
+- Changed behavior has its tests updated to match, and the reply says which
+  expectations changed and why.
+- Every bug fix comes with a regression test that fails without the fix.
+- Both suites pass locally (`npm test` at the root and in `server/`), along
+  with `npm run build`.
+
+**Run the entire test suite before every handoff, and try to get it passing.**
+After any change to the repo, run all of it (both type checks and both suites),
+not only the tests near the change. If something fails, fix it before handing
+back. If it still won't pass, say exactly what fails and why. A Stop hook
+(`scripts/claude-verify.sh`, wired up in `.claude/settings.json`) enforces this:
+when the working tree has changed since the last green run, it runs everything
+and blocks the handoff with the failures. It lets the second attempt through,
+so report anything you couldn't fix rather than claiming success. The backend
+suite needs the Docker Postgres running; if it's down, start it (`npm start`)
+instead of skipping the suite.
+
+Never delete, skip or loosen a test just to get it passing. If a test fails
+because the app is wrong, fix the app. If it fails because the intended
+behavior changed, update the test and say so. A known bug that isn't being
+fixed yet gets an `it.fails(...)` test with a `// BUG:` comment, so the suite
+flags it when it's fixed. Pure style tweaks (a hex color, spacing) don't need
+new tests unless they change behavior that's already tested.
+
+Frontend tests run with the timezone pinned to `America/New_York`, so date
+code that slips back to UTC fails in tests instead of only for users in the
+evening. Use `localISODate()` from `src/utils/dates.ts` for "today", never
+`toISOString().slice(0, 10)`.
+
+For anything visual or interactive, also run the app: `npm start` from the
+repo root brings up Postgres in Docker, the API on :4000, and the frontend on
+:5173. If you changed something I can see, say what I should click to see it.

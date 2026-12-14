@@ -32,6 +32,9 @@ model User {
   // Platform role: 'user' | 'admin' | 'test'. Gates the mock-data button
   // (test) and the admin panel (admin).
   accountType  String   @default("user")
+  // Personal display preferences (colors, hidden stats, defaults). Shape is
+  // UserSettings in src/types.ts; the client fills in anything missing.
+  settings     Json?
   createdAt    DateTime @default(now())
 
   rosters         Roster[]

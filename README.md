@@ -270,6 +270,9 @@ Frontend (repo root):
 | `npm run dev` | Frontend dev server only |
 | `npm run build` | Type-check (`tsc -b`) and production build |
 | `npm run preview` | Preview the production build |
+| `npm test` | Run the frontend test suite (`tests/`) |
+| `npm run test:watch` | Frontend tests in watch mode |
+| `npm run typecheck:tests` | Type-check the frontend tests |
 
 Backend (`server/`):
 
@@ -281,6 +284,27 @@ Backend (`server/`):
 | `npm run prisma:migrate` | Create/apply a dev migration |
 | `npm run prisma:deploy` | Apply migrations (production) |
 | `npm run prisma:generate` | Regenerate the Prisma client |
+| `npm test` | Run the backend test suite (`tests/`) against a `teamtracker_test` database |
+| `npm run typecheck` | Type-check the server and its tests |
+
+### Tests
+
+Both suites use [Vitest](https://vitest.dev) and run in CI
+(`.github/workflows/ci.yml`) on every pull request and every push to `main`.
+
+- **Frontend** (`tests/`): unit tests for `src/utils/`, store tests, and
+  component and page tests rendered in jsdom with Testing Library. They run
+  with the timezone pinned to `America/New_York`, and any network request a
+  test doesn't stub fails the test.
+- **Backend** (`server/tests/`): HTTP tests through supertest against a real
+  Postgres. Start the Docker database first (`npm start`, or `docker compose up -d`
+  in `server/`). The suite builds a separate `teamtracker_test` database from
+  `prisma/migrations` and wipes it before every test. It refuses to run
+  against any database whose name doesn't end in `_test`. Set
+  `TEST_DATABASE_URL` to point it elsewhere.
+
+CI also fails if the migrations in `server/prisma/migrations` don't reproduce
+`schema.prisma` exactly.
 
 ### Project layout
 
@@ -294,11 +318,13 @@ src/
   authStore.ts    # Auth/session store
   types.ts        # Source-of-truth domain types
   constants.ts    # Maps, agents-by-class, agent classes
+tests/            # Frontend tests: utils/, store/, components/, pages/
 
 server/
   src/routes/     # auth, me, rosters, players, series, games, scoutingReports
   src/auth.ts     # JWT issue/verify + requireAuth middleware
-  prisma/         # schema.prisma
+  prisma/         # schema.prisma + migrations/
+  tests/          # Backend tests, one file per route area
 ```
 
 ### How state & sync work

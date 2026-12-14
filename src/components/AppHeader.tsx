@@ -4,8 +4,14 @@ import generatorLogo from '../assets/icons/generator.png';
 import { useAuth } from '../authStore';
 import { useStore } from '../store';
 import ChangelogModal from './ChangelogModal';
+import CommandPalette, { SearchGlyph } from './CommandPalette';
+import SavedViewsMenu from './SavedViewsMenu';
+import { useDialogStore, promptDialog } from '../dialogStore';
+import { toast } from '../toastStore';
 import { useKeepActiveInView } from './useKeepActiveInView';
 import { CHANGELOG } from '../utils/changelog';
+import { useSettings } from '../settingsStore';
+import { defaultRangeStart } from '../utils/settings';
 import { parseAsString, useQueryStates } from 'nuqs';
 import {
   SHARED_FILTER_KEYS,
@@ -16,15 +22,46 @@ import {
 
 const CURRENT_VERSION = CHANGELOG[0].version;
 
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
 // The shared filters from the last analytics page visited, so a detour
 // through Series or Roster doesn't drop them. In memory only: a fresh tab
 // starts clean.
 let lastSharedFilters = '';
 
+// The default-date-range setting fills in the date filter on the first
+// analytics page of a session that has none. Keyed by the setting's value,
+// so changing it in settings applies the new range once more.
+let defaultRangeAppliedFor: string | null = null;
+
 // Raw strings, so each value is carried exactly as the page wrote it.
 const SHARED_PARSERS = Object.fromEntries(
   SHARED_FILTER_KEYS.map((k) => [k, parseAsString])
 ) as Record<SharedFilterKey, typeof parseAsString>;
+
+/** The header's icon buttons (search, saved views, copy link). */
+const toolButton =
+  'shrink-0 inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md px-1.5 text-sm font-semibold text-valorant-accent hover:bg-valorant-panel2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valorant-red/50';
+
+/** Copy the page's URL, which holds every filter, tab and toggle. */
+async function copyLink() {
+  const href = window.location.href;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('No clipboard');
+    await navigator.clipboard.writeText(href);
+    toast({ kind: 'success', message: 'Link copied' });
+  } catch {
+    // No clipboard access (old browser, insecure origin, denied): show the
+    // link selected, ready for Ctrl+C.
+    await promptDialog({
+      title: 'Copy link',
+      message: "Your browser didn't allow copying. The link is selected below: copy it with Ctrl+C (⌘C on Mac).",
+      label: 'Link to this view',
+      defaultValue: href,
+      confirmLabel: 'Done',
+    });
+  }
+}
 
 const linkBase =
   'shrink-0 whitespace-nowrap px-3 py-1.5 rounded-md text-sm font-semibold transition-colors';
@@ -32,7 +69,7 @@ const linkBase =
 function nav({ isActive }: { isActive: boolean }) {
   return `${linkBase} ${
     isActive
-      ? 'bg-valorant-red text-white'
+      ? 'bg-valorant-red text-valorant-onflair'
       : 'text-valorant-accent hover:bg-valorant-panel2'
   }`;
 }
@@ -47,19 +84,45 @@ export default function AppHeader() {
   const logout = useAuth((s) => s.logout);
   const clearLocal = useStore((s) => s.clearLocal);
   const pending = useStore((s) => s.pending);
-  const syncError = useStore((s) => s.syncError);
   const adminViewing = useStore((s) => s.adminViewing);
   const exitAdminView = useStore((s) => s.exitAdminView);
   const navigate = useNavigate();
   const [showChangelog, setShowChangelog] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+
+  // Ctrl+K / Cmd+K toggles the quick switcher from anywhere (unless an
+  // in-app dialog is up).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (e.key.toLowerCase() !== 'k') return;
+      if (useDialogStore.getState().queue.length > 0) return;
+      e.preventDefault();
+      setShowSearch((open) => !open);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const location = useLocation();
   // Read through nuqs, not the router: filter changes are shallow URL
   // updates that react-router's location never hears about.
-  const [shared] = useQueryStates(SHARED_PARSERS);
+  const [shared, setShared] = useQueryStates(SHARED_PARSERS);
   if (isAnalyticsPath(location.pathname)) {
     lastSharedFilters = sharedFiltersQuery(shared);
   }
   const carry = (pathname: string) => ({ pathname, search: lastSharedFilters });
+
+  const settings = useSettings();
+  const signedIn = useAuth((s) => s.status === 'authenticated');
+  useEffect(() => {
+    if (!signedIn || !isAnalyticsPath(location.pathname)) return;
+    const key = `${settings.defaultDateRange}:${settings.defaultSince ?? ''}`;
+    if (defaultRangeAppliedFor === key) return;
+    defaultRangeAppliedFor = key;
+    if (shared.start || shared.end) return;
+    const start = defaultRangeStart(settings);
+    if (start) void setShared({ start }, { history: 'replace' });
+  }, [signedIn, location.pathname, settings, shared.start, shared.end, setShared]);
 
   // On narrow screens the nav is a horizontally scrolling strip: keep the
   // active page's link in view after every navigation. Scrolls the strip
@@ -98,7 +161,7 @@ export default function AppHeader() {
       {/* Phones and tablets: brand + account on one row, the nav as a
           full-width scrolling strip beneath. lg+: the original single row
           with the nav centered. */}
-      <div className="px-3 pt-2 lg:py-2 flex flex-wrap items-center gap-x-3 gap-y-1 lg:grid lg:grid-cols-[1fr_auto_1fr]">
+      <div className="px-3 pt-2 lg:py-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 lg:grid lg:grid-cols-[1fr_auto_1fr]">
         <div className="order-1 flex items-center gap-2 justify-self-start min-w-0">
           <img
             src={generatorLogo}
@@ -122,9 +185,12 @@ export default function AppHeader() {
             v{CURRENT_VERSION}
           </button>
         </div>
+        {/* Phones: forces the nav (and the tool buttons after it) onto
+            their own line. */}
+        <div aria-hidden="true" className="order-3 basis-full h-0 lg:hidden" />
         <nav
           ref={navRef}
-          className="nav-scroll order-3 lg:order-2 -mx-3 px-3 pb-2 lg:m-0 lg:p-0 w-[calc(100%+1.5rem)] lg:w-auto min-w-0 flex items-center gap-1 overflow-x-auto justify-self-center"
+          className="nav-scroll order-4 lg:order-2 -ml-3 pl-3 pb-2 lg:m-0 lg:p-0 flex-1 basis-0 lg:flex-none lg:w-auto min-w-0 flex items-center gap-1 overflow-x-auto justify-self-center"
         >
           <NavLink to={carry('/')} end className={nav}>
             Stats
@@ -160,14 +226,46 @@ export default function AppHeader() {
             </NavLink>
           )}
         </nav>
-        <div className="order-2 lg:order-3 ml-auto lg:ml-0 justify-self-end flex items-center gap-3 text-sm min-w-0">
+        {/* lg+: tools then account, right-aligned in the last column.
+            Phones: `contents`, so the tools sit at the end of the nav
+            strip's line and the account stays beside the brand. */}
+        <div className="contents lg:order-3 lg:flex lg:justify-self-end lg:items-center lg:gap-3 lg:min-w-0">
+        <div className="order-5 lg:order-none shrink-0 pb-2 lg:pb-0 -mr-1.5 lg:mr-0 flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => setShowSearch(true)}
+            aria-label="Search"
+            aria-keyshortcuts="Control+K Meta+K"
+            title={`Search (${IS_MAC ? '⌘K' : 'Ctrl+K'})`}
+            className={toolButton}
+          >
+            <SearchGlyph className="h-4 w-4" />
+            <kbd className="hidden xl:inline rounded border border-white/15 px-1 text-[10px] font-normal text-valorant-muted">
+              {IS_MAC ? '⌘K' : 'Ctrl K'}
+            </kbd>
+          </button>
+          {isAnalyticsPath(location.pathname) && <SavedViewsMenu buttonClassName={toolButton} />}
+          <button
+            type="button"
+            onClick={() => void copyLink()}
+            aria-label="Copy link"
+            title="Copy a link to this view"
+            className={toolButton}
+          >
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4" aria-hidden="true">
+              <path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l2.5-2.5a3.5 3.5 0 0 0-5-5l-1 1" strokeLinecap="round" />
+              <path d="M11.5 8.5a3.5 3.5 0 0 0-5 0L4 11a3.5 3.5 0 0 0 5 5l1-1" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div className="order-2 lg:order-none ml-auto lg:ml-0 flex items-center gap-3 text-sm min-w-0">
           {pending > 0 && (
             <span className="text-valorant-muted text-xs whitespace-nowrap">Saving…</span>
           )}
           {isGuest ? (
             <button
               onClick={onLogout}
-              className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-md text-sm font-semibold bg-valorant-red text-white hover:opacity-90"
+              className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-md text-sm font-semibold bg-valorant-red text-valorant-onflair hover:opacity-90"
             >
               Sign in
             </button>
@@ -177,7 +275,7 @@ export default function AppHeader() {
                 <button
                   onClick={() => navigate('/settings')}
                   className="text-valorant-accent hover:bg-valorant-panel2 px-2 py-1 rounded truncate max-w-[140px] sm:max-w-[200px] font-medium"
-                  title="Account settings"
+                  title="Settings"
                 >
                   {user.username ?? user.email}
                 </button>
@@ -190,6 +288,7 @@ export default function AppHeader() {
               </>
             )
           )}
+        </div>
         </div>
       </div>
       {isGuest && (
@@ -216,12 +315,10 @@ export default function AppHeader() {
           </button>
         </div>
       )}
-      {syncError && (
-        <div className="px-3 py-1 text-xs bg-red-900/40 text-red-200 text-center">
-          Sync error: {syncError}
-        </div>
-      )}
       {showChangelog && <ChangelogModal onClose={() => setShowChangelog(false)} />}
+      {showSearch && (
+        <CommandPalette onClose={() => setShowSearch(false)} analyticsSearch={lastSharedFilters} />
+      )}
     </header>
   );
 }

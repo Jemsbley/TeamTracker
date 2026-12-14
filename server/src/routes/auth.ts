@@ -20,12 +20,14 @@ function publicUser(u: {
   email: string;
   username: string | null;
   accountType: string;
+  settings: unknown;
 }) {
   return {
     id: u.id,
     email: u.email,
     username: u.username,
     accountType: u.accountType,
+    settings: u.settings ?? null,
   };
 }
 
@@ -39,11 +41,18 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const { credential } = googleSchema.parse(req.body);
 
-    const ticket = await googleClient.verifyIdToken({
-      idToken: credential,
-      audience: env.GOOGLE_CLIENT_ID,
-    });
-    const payload = ticket.getPayload();
+    // A forged, expired or wrong-audience credential is the client's problem
+    // (401), not a server fault.
+    let payload;
+    try {
+      const ticket = await googleClient.verifyIdToken({
+        idToken: credential,
+        audience: env.GOOGLE_CLIENT_ID,
+      });
+      payload = ticket.getPayload();
+    } catch {
+      throw new HttpError(401, 'Google sign-in could not be verified');
+    }
     if (!payload?.email || !payload.email_verified) {
       throw new HttpError(401, 'Google account email could not be verified');
     }
@@ -53,7 +62,11 @@ authRouter.post(
     const isSeedAdmin =
       env.SEED_ADMIN_EMAIL !== '' && email === env.SEED_ADMIN_EMAIL;
 
-    let user = await prisma.user.findUnique({ where: { email } });
+    // The Google account id is the stable identity (an email can change), so
+    // match on it first and fall back to email for accounts that predate it.
+    let user =
+      (googleId ? await prisma.user.findUnique({ where: { googleId } }) : null) ??
+      (await prisma.user.findUnique({ where: { email } }));
 
     if (!user) {
       // New account: seed a default roster + owner membership so the UI has
@@ -78,8 +91,13 @@ authRouter.post(
     } else {
       // Existing account (incl. legacy password accounts matched by email):
       // record the Google id and apply the seed-admin promotion if applicable.
-      const data: { googleId?: string; accountType?: string } = {};
+      const data: { googleId?: string; accountType?: string; email?: string } = {};
       if (!user.googleId) data.googleId = googleId;
+      // The Google account's email changed: follow it, unless another account
+      // already uses the new address.
+      if (user.email !== email && !(await prisma.user.findUnique({ where: { email } }))) {
+        data.email = email;
+      }
       if (isSeedAdmin && user.accountType !== 'admin') data.accountType = 'admin';
       if (Object.keys(data).length > 0) {
         user = await prisma.user.update({ where: { id: user.id }, data });

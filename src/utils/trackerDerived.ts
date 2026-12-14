@@ -1,8 +1,16 @@
 import type { AbilityCasts, Game, TradeCounts } from '../types';
 import { canonicalAgent } from './agentName';
-import { playerIdByAgent, resolveUsTeam } from './roundPct';
+import {
+  playerIdByAgent,
+  resolveUsTeam,
+  str,
+  teamOf,
+  type RawSegment,
+  type TeamColor,
+} from './roundPct';
 import { ZERO_TRADES, computeTrades, type TimelineKill } from './trades';
 import { vlrMatchTotals, vlrRating, type VlrMatch } from './vlrRating';
+import { detectRoundSides } from './roundSides';
 
 /**
  * Stats worked out from a stored tracker.gg match response rather than read
@@ -15,15 +23,6 @@ import { vlrMatchTotals, vlrRating, type VlrMatch } from './vlrRating';
  * Summing the enemy-only entries reproduces tracker's own `damage` exactly on
  * matches that aren't affected.
  */
-
-type TeamColor = 'Red' | 'Blue';
-
-type RawSegment = {
-  type?: unknown;
-  attributes?: Record<string, unknown>;
-  metadata?: Record<string, unknown>;
-  stats?: Record<string, { value?: unknown } | undefined>;
-};
 
 export type TrackerPlayerDerived = {
   identifier: string;
@@ -39,14 +38,6 @@ export type TrackerPlayerDerived = {
   abilities: AbilityCasts | null;
   trades: TradeCounts;
 };
-
-function str(v: unknown): string {
-  return typeof v === 'string' ? v : '';
-}
-
-function teamOf(v: unknown): TeamColor | null {
-  return v === 'Red' || v === 'Blue' ? v : null;
-}
 
 function optNum(seg: RawSegment, key: string): number | undefined {
   const v = seg.stats?.[key]?.value;
@@ -197,6 +188,12 @@ export function withTrackerDerived(game: Game): Game {
   const us = resolveUsTeam(game, [...derived.values()], winners);
   if (!us) return game;
 
+  // Games imported before rounds carried a side get it from the stored match.
+  const sides = detectRoundSides(game.rawJson, us);
+  const rounds = game.rounds?.some((r, i) => !r.side && sides[i])
+    ? game.rounds.map((r, i) => (!r.side && sides[i] ? { ...r, side: sides[i] } : r))
+    : game.rounds;
+
   const byAgent = playerIdByAgent(game);
   const derivedByPlayer = new Map<string, TrackerPlayerDerived>();
   for (const d of derived.values()) {
@@ -204,10 +201,11 @@ export function withTrackerDerived(game: Game): Game {
     const playerId = byAgent.get(d.agent);
     if (playerId) derivedByPlayer.set(playerId, d);
   }
-  if (derivedByPlayer.size === 0) return game;
+  if (derivedByPlayer.size === 0) return rounds === game.rounds ? game : { ...game, rounds };
 
   return {
     ...game,
+    rounds,
     stats: game.stats.map((s) => {
       const d = derivedByPlayer.get(s.playerId);
       if (!d || d.agent !== s.agent) return s;
