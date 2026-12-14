@@ -1,7 +1,7 @@
 import { AGENT_CLASS, CLASS_LABEL } from '../constants';
 import type { AgentClass, Game, Player, Side, ValorantMap } from '../types';
 import { canonicalAgent } from './agentName';
-import { sideOfRound } from './rounds';
+import { sideInRound } from './rounds';
 import { openerTraded } from './trades';
 
 /** Bomb sites tracker.gg reports. Most maps only use A and B. */
@@ -49,9 +49,11 @@ export function subjectLabel(token: string, players: Player[]): string {
 
 /* ------------------------------------------------- per-round detail (raw JSON) */
 
-type TeamColor = 'Red' | 'Blue';
+// Tracker.gg raw-response helpers, shared with trackerDerived.
 
-type RawSegment = {
+export type TeamColor = 'Red' | 'Blue';
+
+export type RawSegment = {
   type?: unknown;
   attributes?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
@@ -94,11 +96,11 @@ export type RoundDetail = {
 /** Per-round detail for one game, index-aligned with `game.rounds`. */
 export type GameDetail = { rounds: RoundDetail[] };
 
-function str(v: unknown): string {
+export function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
 }
 
-function teamOf(v: unknown): TeamColor | null {
+export function teamOf(v: unknown): TeamColor | null {
   return v === 'Red' || v === 'Blue' ? v : null;
 }
 
@@ -449,7 +451,7 @@ export function evaluateRoundPct(games: Game[], f: RoundPctFilters): RoundPctRes
       const r = rounds[i];
       if (!r?.result) continue;
 
-      const side = game.startingSide ? sideOfRound(i, game.startingSide) : null;
+      const side = sideInRound(game, i) ?? null;
       if (f.side !== 'both' && side !== f.side) continue;
 
       if (f.firstEvent === 'fb') {

@@ -6,19 +6,21 @@ import {
   STAT_DEFS,
   aggregateForGame,
   aggregateForSeries,
+  fmtPct,
+  gameMatches,
   gameOutcome,
   seriesOutcome,
   type Aggregate,
   type StatFilters,
 } from '../../utils/stats';
-import { gameMatches } from '../../utils/stats';
+import { useHiddenStats } from '../../settingsStore';
 import {
   CATEGORY_LABEL,
   COUNT_CONDITION_FIELD_LABEL,
   HALF_LENGTH,
   ROUND_CONDITION_FIELD_LABEL,
   aggregateEconomy,
-  deriveScore,
+  effectiveScore,
   gameEconomy,
   scorelineOccurred,
   timelineConditionsMatch,
@@ -63,7 +65,6 @@ const COUNT_FIELDS: CountConditionField[] = [
 
 /** Precomputed slider-relevant data for one item (game or series). */
 type ItemRec = {
-  id: string;
   game?: Game;
   series?: Series;
   agg: Aggregate;
@@ -218,7 +219,6 @@ export default function ExamineCloserTab({
       raw = filteredGames
         .filter((g) => passesFormat(g.seriesId))
         .map((g) => ({
-          id: g.id,
           game: g,
           series: undefined,
           agg: aggregateForGame(g, filters),
@@ -235,7 +235,6 @@ export default function ExamineCloserTab({
           (g) => g.seriesId === s.id && gameMatches(g, filters)
         );
         return {
-          id: s.id,
           game: undefined,
           series: s,
           agg: aggregateForSeries(s, scopedGames, filters),
@@ -274,7 +273,8 @@ export default function ExamineCloserTab({
   ]);
 
   // The full list of metric defs (player stats + round economy + pick share).
-  const metricDefs: MetricDef[] = useMemo(() => buildMetricDefs(), []);
+  const hiddenStats = useHiddenStats();
+  const metricDefs: MetricDef[] = useMemo(() => buildMetricDefs(hiddenStats), [hiddenStats]);
 
   // Compute per-metric data ranges, snapped to step grid so handles can hit
   // the exact extremes without round-off pushing items just out of bounds.
@@ -408,7 +408,7 @@ export default function ExamineCloserTab({
                   onClick={() => setMode('map')}
                   className={`px-2 py-1 whitespace-nowrap text-sm ${
                     mode === 'map'
-                      ? 'bg-valorant-red text-white'
+                      ? 'bg-valorant-red text-valorant-onflair'
                       : 'bg-valorant-panel2/40 text-valorant-muted hover:text-white'
                   }`}
                 >
@@ -419,7 +419,7 @@ export default function ExamineCloserTab({
                   onClick={() => setMode('series')}
                   className={`px-2 py-1 whitespace-nowrap text-sm ${
                     mode === 'series'
-                      ? 'bg-valorant-red text-white'
+                      ? 'bg-valorant-red text-valorant-onflair'
                       : 'bg-valorant-panel2/40 text-valorant-muted hover:text-white'
                   }`}
                 >
@@ -533,7 +533,7 @@ function useRoundConditions(
 
 /**
  * Horizontal per-round timeline: one notch per round, each with its own
- * result/first-blood/category/clutch/plant controls. Every round starts
+ * result toggle. Every round starts
  * unfiltered ("any") — click a button to require that value, click it again
  * to clear it back to "any". Replaces having to manually add one condition
  * at a time via a round-number + field + value picker.
@@ -979,7 +979,7 @@ function PlayerConditionSection({
         onClick={() => setFilterKind('round')}
         className={`px-3 py-1 text-sm ${
           filterKind === 'round'
-            ? 'bg-valorant-red text-white'
+            ? 'bg-valorant-red text-valorant-onflair'
             : 'bg-valorant-panel2/40 text-valorant-muted hover:text-white'
         }`}
       >
@@ -990,7 +990,7 @@ function PlayerConditionSection({
         onClick={() => setFilterKind('count')}
         className={`px-3 py-1 text-sm ${
           filterKind === 'count'
-            ? 'bg-valorant-red text-white'
+            ? 'bg-valorant-red text-valorant-onflair'
             : 'bg-valorant-panel2/40 text-valorant-muted hover:text-white'
         }`}
       >
@@ -1326,10 +1326,7 @@ function MatchedList({
           if (mode === 'map' && m.game) {
             const g = m.game;
             const sc =
-              deriveScore(g) ??
-              (g.scoreFor !== undefined && g.scoreAgainst !== undefined
-                ? ([g.scoreFor, g.scoreAgainst] as [number, number])
-                : undefined);
+              effectiveScore(g);
             const o = gameOutcome(g);
             return (
               <Link
@@ -1407,18 +1404,19 @@ function snapshotRanges(
   return out;
 }
 
-const pctFmt0 = (v: number) => (isFinite(v) ? `${v.toFixed(0)}%` : '–');
+const pctFmt0 = (v: number) => fmtPct(v, 0);
 
 function rate(b: { wins: number; total: number }): number {
   if (b.total === 0) return NaN;
   return (b.wins / b.total) * 100;
 }
 
-function buildMetricDefs(): MetricDef[] {
+function buildMetricDefs(hiddenStats: Set<string>): MetricDef[] {
   const defs: MetricDef[] = [];
 
-  // Player stats — one slider per STAT_DEFS entry.
+  // Player stats — one slider per STAT_DEFS entry the user hasn't hidden.
   for (const def of STAT_DEFS) {
+    if (hiddenStats.has(def.key)) continue;
     defs.push({
       key: `stat:${def.key}`,
       label: def.label,

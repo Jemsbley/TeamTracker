@@ -6,6 +6,7 @@ import MultiMapPicker from '../../components/MultiMapPicker';
 import MultiSelect from '../../components/MultiSelect';
 import SubjectPicker from '../../components/SubjectPicker';
 import { MAPS } from '../../constants';
+import { useMapPool } from '../../settingsStore';
 import { pct } from '../../utils/rounds';
 import {
   PLANT_SITES,
@@ -39,6 +40,7 @@ type Props = {
  * compares that pool's win rate against every round in scope.
  */
 export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames }: Props) {
+  const mapPool = useMapPool();
   const [side, setSide] = useQueryState(
     'rpSide',
     parseAsStringEnum<SideMode>(['both', 'Attack', 'Defense']).withDefault('both')
@@ -253,6 +255,7 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
                   className="w-full"
                   values={maps}
                   onChange={(next) => setMaps(next.length ? next : null)}
+                  maps={mapPool}
                 />
               </FilterRow>
               <FilterRow
@@ -295,7 +298,7 @@ export default function RoundPctTab({ scopedPlayers, scopedSeries, filteredGames
                           }
                           className={`w-7 py-1 rounded text-sm font-semibold border transition-colors ${
                             on
-                              ? 'bg-valorant-red text-white border-valorant-red'
+                              ? 'bg-valorant-red text-valorant-onflair border-valorant-red'
                               : 'bg-valorant-panel2/40 text-valorant-muted border-white/10'
                           } ${
                             sitesEnabled
@@ -707,7 +710,7 @@ function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={`px-2 py-1 whitespace-nowrap text-sm disabled:cursor-not-allowed ${
             value === o.value && !disabled
-              ? 'bg-valorant-red text-white'
+              ? 'bg-valorant-red text-valorant-onflair'
               : 'bg-valorant-panel2/40 text-valorant-muted enabled:hover:text-white'
           }`}
         >

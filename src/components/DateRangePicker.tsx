@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
+import { localISODate } from '../utils/dates';
 
 type Props = {
   start: string | null;
   end: string | null;
   onChange: (start: string | null, end: string | null) => void;
   className?: string;
+  /** Replaces the input-box look of the button, e.g. to show it as text. */
+  buttonClassName?: string;
+  /** Accessible name for the button (its text is the range). */
+  ariaLabel?: string;
 };
 
 const MONTHS = [
@@ -30,11 +35,18 @@ function fmtShort(iso: string): string {
   return `${MONTHS_SHORT[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 }
 
-export default function DateRangePicker({ start, end, onChange, className }: Props) {
+export default function DateRangePicker({
+  start,
+  end,
+  onChange,
+  className,
+  buttonClassName,
+  ariaLabel,
+}: Props) {
   const [open, setOpen] = useState(false);
   // The month currently shown in the calendar grid (UTC y/m).
   const [view, setView] = useState(() => {
-    const base = start ? fromISO(start) : new Date();
+    const base = fromISO(start ?? localISODate());
     return { y: base.getUTCFullYear(), m: base.getUTCMonth() };
   });
 
@@ -115,7 +127,8 @@ export default function DateRangePicker({ start, end, onChange, className }: Pro
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="input flex items-center gap-2 text-left"
+        aria-label={ariaLabel ? `${ariaLabel}: ${label}` : undefined}
+        className={buttonClassName ?? 'input flex items-center gap-2 text-left'}
       >
         <span className={`truncate ${start || end ? '' : 'text-valorant-muted'}`}>
           {label}
@@ -192,7 +205,7 @@ export default function DateRangePicker({ start, end, onChange, className }: Pro
                     onClick={() => pickDay(iso)}
                     className={`text-sm rounded py-1 tabular-nums transition-colors ${
                       endpoint
-                        ? 'bg-valorant-red text-white font-semibold'
+                        ? 'bg-valorant-red text-valorant-onflair font-semibold'
                         : within
                           ? 'bg-valorant-red/25 text-white'
                           : 'hover:bg-valorant-panel2 text-valorant-accent'

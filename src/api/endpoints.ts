@@ -6,6 +6,7 @@ import type {
   Role,
   ScoutingReport,
   Series,
+  UserSettings,
 } from '../types';
 import { api } from './client';
 
@@ -16,6 +17,8 @@ export type AuthUser = {
   email: string;
   username: string | null;
   accountType: AccountType;
+  /** Raw stored settings; normalize before use. */
+  settings?: unknown;
 };
 
 export type AuthResponse = { token: string; user: AuthUser };
@@ -29,7 +32,7 @@ export const auth = {
 export const me = {
   get: () => api<AuthUser & { createdAt: string }>('/me'),
   state: () => api<AppState>('/me/state'),
-  update: (patch: { username: string }) =>
+  update: (patch: { username?: string; settings?: UserSettings }) =>
     api<AuthUser>('/me', { method: 'PATCH', body: patch }),
   remove: () => api<void>('/me', { method: 'DELETE' }),
   /** Wipe every roster the caller owns, plus unattached scouting reports. */
@@ -95,10 +98,10 @@ export const invites = {
       method: 'POST',
       body: { playerId: playerId ?? undefined, role },
     }),
-  listForRoster: (rosterId: string) => api<Invite[]>(`/rosters/${rosterId}/invites`),
-  info: (token: string) => api<InviteInfo>(`/invites/${token}`),
+  // Tokens come from the page URL: encode so a crafted link can't reach other API paths.
+  info: (token: string) => api<InviteInfo>(`/invites/${encodeURIComponent(token)}`),
   accept: (token: string) =>
-    api<{ rosterId: string }>(`/invites/${token}/accept`, { method: 'POST' }),
+    api<{ rosterId: string }>(`/invites/${encodeURIComponent(token)}/accept`, { method: 'POST' }),
 };
 
 export type AccountInvite = {
@@ -110,9 +113,10 @@ export type AccountInvite = {
 };
 
 export const accountInvites = {
-  info: (token: string) => api<{ accepted: boolean }>(`/account-invites/${token}`),
+  info: (token: string) =>
+    api<{ accepted: boolean }>(`/account-invites/${encodeURIComponent(token)}`),
   accept: (token: string) =>
-    api<{ ok: true }>(`/account-invites/${token}/accept`, { method: 'POST' }),
+    api<{ ok: true }>(`/account-invites/${encodeURIComponent(token)}/accept`, { method: 'POST' }),
 };
 
 export type AdminUser = {

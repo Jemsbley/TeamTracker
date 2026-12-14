@@ -14,6 +14,7 @@ import PageHeader from '../components/PageHeader';
 import { useKeepActiveInView } from '../components/useKeepActiveInView';
 import { MAPS } from '../constants';
 import { useStore } from '../store';
+import { useMapPool, usePoolGames, useSettings } from '../settingsStore';
 import { ALL_ROSTERS, resolveRosterFilter } from '../utils/rosters';
 import { gameMatches, type StatFilters } from '../utils/stats';
 import type { ValorantMap } from '../types';
@@ -45,7 +46,9 @@ const TABS: { key: TabKey; label: string }[] = [
 
 export default function StatsPage() {
   const allPlayers = useStore((s) => s.players);
-  const games = useStore((s) => s.games);
+  const games = usePoolGames();
+  const mapPool = useMapPool();
+  const excludeSubsByDefault = useSettings().excludeSubsByDefault;
   const series = useStore((s) => s.series);
   const rosters = useStore((s) => s.rosters);
 
@@ -75,7 +78,7 @@ export default function StatsPage() {
   );
   const [includeSubs, setIncludeSubs] = useQueryState(
     'includeSubs',
-    parseAsBoolean.withDefault(true)
+    parseAsBoolean.withDefault(!excludeSubsByDefault)
   );
   const [tab, setTab] = useQueryState(
     'tab',
@@ -207,6 +210,7 @@ export default function StatsPage() {
             onChange={(v) => setMapFilter(v || null)}
             includeEmpty
             emptyLabel="All maps"
+            maps={mapPool}
           />
         </div>
         <div className="w-44">

@@ -120,7 +120,8 @@ export default function RoundsEditor({
     const cat = categorizeRound(arr, idx);
     const userSlot = isUserCategorizedSlot(idx);
     const forceSlot = isForceEligibleSlot(idx);
-    const side = sideOfRound(idx, startingSide);
+    // The side the imported match recorded, else the usual alternation.
+    const side = r.side ?? sideOfRound(idx, startingSide);
     return (
       <div
         key={idx}

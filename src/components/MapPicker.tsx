@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDismiss } from './useDismiss';
 import { MAPS } from '../constants';
 import type { ValorantMap } from '../types';
 import MapIcon from './MapIcon';
@@ -13,6 +14,8 @@ type Props = {
   /** Maps to show grayed out and unselectable — e.g. no data loaded for them
    * under the page's current filters. */
   disabledMaps?: ReadonlySet<ValorantMap>;
+  /** Maps to list (e.g. the current pool); every map when null/undefined. */
+  maps?: readonly ValorantMap[] | null;
 };
 
 export default function MapPicker({
@@ -23,27 +26,12 @@ export default function MapPicker({
   includeEmpty,
   emptyLabel = 'All maps',
   disabledMaps,
+  maps,
 }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  useDismiss(wrapRef, open, setOpen);
 
   const select = (v: ValorantMap | '') => {
     onChange(v);
@@ -83,7 +71,7 @@ export default function MapPicker({
               <span>{emptyLabel}</span>
             </button>
           )}
-          {MAPS.map((m) => {
+          {(maps ?? MAPS).map((m) => {
             const disabled = disabledMaps?.has(m);
             return (
               <button

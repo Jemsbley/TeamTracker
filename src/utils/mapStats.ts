@@ -1,10 +1,11 @@
 import { MAPS } from '../constants';
 import type { Game, Series, TradeCounts, ValorantMap } from '../types';
 import { PICKBAN_STEPS, isUs } from './pickBan';
-import { effectiveScore, roundsPlayedIn, sideOfRound } from './rounds';
+import { effectiveScore, roundsPlayedIn, sideInRound } from './rounds';
 import { ZERO_TRADES, addTrades, sumTrades } from './trades';
 
-function gameWinForUs(g: Game): boolean | undefined {
+/** True for a win, false for a loss, undefined when undecided or unscored. */
+export function gameWinForUs(g: Game): boolean | undefined {
   const sc = effectiveScore(g);
   if (!sc) return undefined;
   if (sc[0] > sc[1]) return true;
@@ -214,7 +215,7 @@ export function computeMapAggregates(
       for (let i = 0; i < g.rounds.length; i++) {
         const r = g.rounds[i];
         if (!r?.result) continue;
-        const side = sideOfRound(i, g.startingSide);
+        const side = sideInRound(g, i);
         const bucket =
           side === 'Attack' ? agg.attackRounds : agg.defenseRounds;
         bucket.total += 1;

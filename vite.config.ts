@@ -33,7 +33,20 @@ function publicPageCleanUrls(): Plugin {
   };
 }
 
+/**
+ * Agent and ability art (src/assets/agents, src/assets/abilities) is always
+ * emitted as separate files. Each is a few KB, under Vite's 4 KB inline
+ * threshold in many cases, and every one is referenced from an eager glob, so
+ * inlining would paste all ~150 of them into the main bundle as base64 and
+ * make every visitor download every icon before the app can start.
+ */
+function inlineAsset(filePath: string): boolean | undefined {
+  if (/[\\/]src[\\/]assets[\\/](agents|abilities)[\\/]/.test(filePath)) return false;
+  return undefined;
+}
+
 export default defineConfig({
   plugins: [react(), publicPageCleanUrls()],
   server: { port: 5173, open: true },
+  build: { assetsInlineLimit: inlineAsset },
 });

@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { auth, me, type AuthUser } from './api/endpoints';
 import { getToken, setToken } from './api/client';
+import { hydrateSettings } from './settingsStore';
+import { flushPendingDeletes } from './store';
 
 type Status = 'loading' | 'authenticated' | 'unauthenticated' | 'guest';
 
@@ -32,6 +34,7 @@ export const useAuth = create<AuthState>((set) => ({
     }
     try {
       const u = await me.get();
+      hydrateSettings(u.settings, true);
       set({
         status: 'authenticated',
         user: {
@@ -52,6 +55,7 @@ export const useAuth = create<AuthState>((set) => ({
     try {
       const r = await auth.google(credential);
       setToken(r.token);
+      hydrateSettings(r.user.settings, true);
       set({ status: 'authenticated', user: r.user, error: null });
     } catch (e) {
       set({ error: (e as Error).message });
@@ -64,7 +68,10 @@ export const useAuth = create<AuthState>((set) => ({
   enterGuestMode: () => set({ status: 'guest', user: null, error: null }),
 
   logout: () => {
+    // Deletes still in their undo window go out while the token is valid.
+    flushPendingDeletes();
     setToken(null);
+    hydrateSettings(null, false);
     set({ status: 'unauthenticated', user: null, error: null });
   },
 }));

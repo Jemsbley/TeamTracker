@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import type { Game, Player } from '../types';
 import {
   aggregateForPlayer,
@@ -10,6 +10,8 @@ import {
   type StatFilters,
 } from '../utils/stats';
 import { TRADE_STAT_INFO } from '../utils/trades';
+import { useHiddenStats } from '../settingsStore';
+import CopyImageButton from './CopyImageButton';
 
 type Col = {
   key: keyof Aggregate | 'name';
@@ -94,6 +96,12 @@ export default function PlayerStatsTable({
   onSelectPlayer,
   selectedPlayerId,
 }: Props) {
+  const hiddenStats = useHiddenStats();
+  const tableRef = useRef<HTMLTableElement>(null);
+  const columns = useMemo(
+    () => COLUMNS.filter((c) => c.key === 'name' || !hiddenStats.has(c.key)),
+    [hiddenStats]
+  );
   const team = useMemo(() => aggregateTeam(games, filters), [games, filters]);
   const teamCmp = useMemo(
     () => (compareGames ? aggregateTeam(compareGames, filters) : null),
@@ -117,7 +125,7 @@ export default function PlayerStatsTable({
   // Best value per column across player rows with games.
   const bestByCol = useMemo(() => {
     const out: Partial<Record<keyof Aggregate, number>> = {};
-    for (const col of COLUMNS) {
+    for (const col of columns) {
       if (col.key === 'name') continue;
       let best: number | undefined;
       for (const { agg } of playerRows) {
@@ -130,7 +138,7 @@ export default function PlayerStatsTable({
       if (best !== undefined) out[col.key as keyof Aggregate] = best;
     }
     return out;
-  }, [playerRows]);
+  }, [playerRows, columns]);
 
   /** Comparison delta as an up/down caret subscript, green when the change is
    * an improvement (so a rise in a lower-is-better stat reads red). */
@@ -169,6 +177,7 @@ export default function PlayerStatsTable({
   return (
     <div className="card overflow-x-auto p-0">
       <table
+        ref={tableRef}
         // Sized to its content (no min width) with tight cell padding so it
         // fits without sideways scrolling, including the half-width slot on
         // the Win/Loss tabs. The outer edges keep a little breathing room.
@@ -176,10 +185,13 @@ export default function PlayerStatsTable({
       >
         <thead className="bg-valorant-panel2/40">
           <tr>
-            {COLUMNS.map((c) => (
+            {columns.map((c, i) => (
               <th
                 key={c.key as string}
-                className={`table-head ${c.align === 'left' ? '' : 'text-right'}`}
+                className={`table-head ${c.align === 'left' ? '' : 'text-right'} ${
+                  // Room for the copy-image button, which sits in this cell.
+                  i === columns.length - 1 ? 'relative !pr-8' : ''
+                }`}
                 title={c.tooltip}
               >
                 {c.key === 'name' && onSelectPlayer ? (
@@ -190,8 +202,8 @@ export default function PlayerStatsTable({
                       onClick={() => onSelectPlayer(null)}
                       className={
                         selectedPlayerId
-                          ? 'text-valorant-muted hover:text-yellow-300'
-                          : 'text-yellow-300'
+                          ? 'text-valorant-muted hover:text-valorant-best'
+                          : 'text-valorant-best'
                       }
                       title="Show every player"
                     >
@@ -201,6 +213,13 @@ export default function PlayerStatsTable({
                 ) : (
                   c.label
                 )}
+                {i === columns.length - 1 && (
+                  <CopyImageButton
+                    target={tableRef}
+                    filename="scoreboard"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 normal-case tracking-normal"
+                  />
+                )}
               </th>
             ))}
           </tr>
@@ -208,7 +227,7 @@ export default function PlayerStatsTable({
         <tbody>
           <tr className="border-t border-white/10 bg-valorant-panel2/30 font-medium">
             <td className="table-cell">Team avg</td>
-            {COLUMNS.slice(1).map((c) => (
+            {columns.slice(1).map((c) => (
               <td
                 key={c.key as string}
                 className="table-cell text-right tabular-nums align-top"
@@ -248,7 +267,7 @@ export default function PlayerStatsTable({
             >
               <td className="table-cell">
                 <div className="flex items-center gap-2">
-                  <span className={`font-medium ${selected ? 'text-yellow-300' : ''}`}>
+                  <span className={`font-medium ${selected ? 'text-valorant-best' : ''}`}>
                     {player.name}
                   </span>
                   {!player.isMainRoster && (
@@ -258,7 +277,7 @@ export default function PlayerStatsTable({
                   )}
                 </div>
               </td>
-              {COLUMNS.slice(1).map((c) => {
+              {columns.slice(1).map((c) => {
                 const k = c.key as keyof Aggregate;
                 const v = agg[k] as number;
                 const best = bestByCol[k];
@@ -274,7 +293,7 @@ export default function PlayerStatsTable({
                       agg.games === 0
                         ? 'text-valorant-muted'
                         : isBest
-                          ? 'text-yellow-300'
+                          ? 'text-valorant-best'
                           : ''
                     }`}
                   >

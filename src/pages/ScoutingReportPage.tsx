@@ -24,6 +24,7 @@ import MapIcon from '../components/MapIcon';
 import PageHeader from '../components/PageHeader';
 import PlayerStatsTable from '../components/PlayerStatsTable';
 import WriteButton from '../components/WriteButton';
+import CopyImageButton, { PAGE_BG } from '../components/CopyImageButton';
 import type { Game, ScoutMatch, ScoutingReport, Side, ValorantMap } from '../types';
 import type { HeatmapEvent, MapDetails } from '../utils/heatmapData';
 import { minimapUrl } from '../utils/minimapIcon';
@@ -34,7 +35,7 @@ import {
   FILLER_MAP_DETAILS,
 } from '../utils/scoutFiller';
 import { pctColor, rateColor } from '../utils/color';
-import { pct, sideOfRound } from '../utils/rounds';
+import { pct, sideInRound } from '../utils/rounds';
 import {
   DEFAULT_MIN_PLAYERS,
   MAX_TAGS,
@@ -56,6 +57,7 @@ import {
   visibleScoutMatches,
 } from '../utils/scouting';
 import { TRADE_RATE_KEYS, TRADE_STAT_INFO, tradeFraction } from '../utils/trades';
+import { toast } from '../toastStore';
 
 // The markdown renderer is sizable and only used here, so it loads on demand
 // instead of in the app's main bundle.
@@ -89,6 +91,10 @@ function ReportView({ report }: { report: ScoutingReport }) {
   );
   const [setupOpen, setSetupOpen] = useQueryState('setup', parseAsBoolean.withDefault(false));
   const hasMatches = (report.matches ?? []).length > 0;
+  // Kept here, not in the upload panel: the first upload into an empty report
+  // swaps the setup view for the results, and its summary must survive that.
+  const [uploadMessage, setUploadMessage] = useState<UploadMessage | null>(null);
+  const setupShown = !hasMatches || setupOpen;
 
   return (
     <div className="space-y-6">
@@ -114,7 +120,26 @@ function ReportView({ report }: { report: ScoutingReport }) {
         )}
       </PageHeader>
 
-      {(!hasMatches || setupOpen) && <ScoutSetup report={report} canEdit={canEdit} />}
+      {setupShown && (
+        <ScoutSetup
+          report={report}
+          canEdit={canEdit}
+          uploadMessage={uploadMessage}
+          onUploadMessage={setUploadMessage}
+        />
+      )}
+      {!setupShown && uploadMessage && (
+        <div className="card flex items-start justify-between gap-3">
+          <UploadSummary message={uploadMessage} />
+          <button
+            type="button"
+            className="text-xs text-valorant-muted hover:text-white"
+            onClick={() => setUploadMessage(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {hasMatches && <ScoutResults report={report} />}
       <Suspense fallback={<div className="card text-sm text-valorant-muted">Loading notes…</div>}>
       <MarkdownNotes
@@ -132,7 +157,17 @@ function ReportView({ report }: { report: ScoutingReport }) {
 
 /* --------------------------------------------------------------------- setup */
 
-function ScoutSetup({ report, canEdit }: { report: ScoutingReport; canEdit: boolean }) {
+function ScoutSetup({
+  report,
+  canEdit,
+  uploadMessage,
+  onUploadMessage,
+}: {
+  report: ScoutingReport;
+  canEdit: boolean;
+  uploadMessage: UploadMessage | null;
+  onUploadMessage: (m: UploadMessage | null) => void;
+}) {
   const update = useStore((s) => s.updateScoutingReport);
   const savedTags = report.tags ?? [];
   const minPlayers = report.minPlayers ?? DEFAULT_MIN_PLAYERS;
@@ -264,7 +299,15 @@ function ScoutSetup({ report, canEdit }: { report: ScoutingReport; canEdit: bool
       </div>
 
       {savedValid && <ScriptPanel script={script} tags={savedTags} />}
-      {savedValid && <UploadPanel report={report} canEdit={canEdit} matchCount={matches.length} />}
+      {savedValid && (
+        <UploadPanel
+          report={report}
+          canEdit={canEdit}
+          matchCount={matches.length}
+          message={uploadMessage}
+          setMessage={onUploadMessage}
+        />
+      )}
     </div>
   );
 }
@@ -340,20 +383,39 @@ function ScriptPanel({ script, tags }: { script: string; tags: string[] }) {
   );
 }
 
+/** What the last upload did: the summary line plus any per-file problems. */
+type UploadMessage = { text: string; errors: string[] };
+
+function UploadSummary({ message }: { message: UploadMessage }) {
+  return (
+    <div className="text-sm space-y-1">
+      <div className="text-valorant-accent">{message.text}</div>
+      {message.errors.map((err) => (
+        <div key={err} className="text-red-300">
+          {err}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function UploadPanel({
   report,
   canEdit,
   matchCount,
+  message,
+  setMessage,
 }: {
   report: ScoutingReport;
   canEdit: boolean;
   matchCount: number;
+  message: UploadMessage | null;
+  setMessage: (m: UploadMessage | null) => void;
 }) {
   const update = useStore((s) => s.updateScoutingReport);
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [message, setMessage] = useState<{ text: string; errors: string[] } | null>(null);
 
   const ingest = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0 || !canEdit) return;
@@ -368,6 +430,11 @@ function UploadPanel({
       if (result.updated > 0) parts.push(`${result.updated} updated with heatmap data`);
       if (result.duplicates > 0) parts.push(`${result.duplicates} already uploaded`);
       if (result.skipped > 0) parts.push(`${result.skipped} didn’t qualify`);
+      if (result.unreadable > 0) {
+        parts.push(
+          `${result.unreadable} couldn’t be read and ${result.unreadable === 1 ? 'was' : 'were'} skipped`
+        );
+      }
       setMessage({ text: parts.join(' · '), errors: result.errors });
     } finally {
       setBusy(false);
@@ -404,16 +471,7 @@ function UploadPanel({
           onChange={(e) => void ingest(e.target.files)}
         />
       </div>
-      {message && (
-        <div className="text-sm space-y-1">
-          <div className="text-valorant-accent">{message.text}</div>
-          {message.errors.map((err) => (
-            <div key={err} className="text-red-300">
-              {err}
-            </div>
-          ))}
-        </div>
-      )}
+      {message && <UploadSummary message={message} />}
       {matchCount > 0 && (
         <div className="flex items-center justify-between gap-3 text-sm text-valorant-muted">
           <span>
@@ -423,10 +481,13 @@ function UploadPanel({
             canEdit={canEdit}
             className="btn-danger"
             onClick={() => {
-              if (window.confirm('Remove every uploaded match from this report?')) {
-                update(report.id, { matches: [] });
-                setMessage(null);
-              }
+              const before = report.matches ?? [];
+              update(report.id, { matches: [] });
+              setMessage(null);
+              toast({
+                message: `Removed ${before.length} uploaded ${before.length === 1 ? 'match' : 'matches'}`,
+                action: { label: 'Undo', onClick: () => update(report.id, { matches: before }) },
+              });
             }}
           >
             Remove all
@@ -468,6 +529,7 @@ function ScoutResults({ report }: { report: ScoutingReport }) {
     [onMap, topComp]
   );
   const uploaded = (report.matches ?? []).length;
+  const summaryRef = useRef<HTMLDivElement>(null);
 
   if (visible.length === 0) {
     return (
@@ -484,6 +546,19 @@ function ScoutResults({ report }: { report: ScoutingReport }) {
 
   return (
     <div className="space-y-6">
+      {/* Captured whole by "Copy as image", so the heading names the team. */}
+      <div ref={summaryRef} className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-valorant-muted truncate">
+          {report.teamName}
+          {mapFilter ? ` · ${mapFilter}` : ''} · {games.length} {games.length === 1 ? 'map' : 'maps'}
+        </h3>
+        <CopyImageButton
+          target={summaryRef}
+          filename={`${report.teamName} scouting`}
+          background={PAGE_BG}
+        />
+      </div>
       <div className="grid grid-cols-3 sm:grid-cols-5 xl:grid-cols-9 gap-3">
         <StatTile
           label="Map record"
@@ -517,6 +592,7 @@ function ScoutResults({ report }: { report: ScoutingReport }) {
           );
         })}
       </div>
+      </div>
 
       <PlayerStatsTable
         games={games}
@@ -543,7 +619,7 @@ function ScoutResults({ report }: { report: ScoutingReport }) {
                     type="button"
                     onClick={() => pickMap(null)}
                     className={
-                      mapFilter ? 'text-valorant-muted hover:text-yellow-300' : 'text-yellow-300'
+                      mapFilter ? 'text-valorant-muted hover:text-valorant-best' : 'text-valorant-best'
                     }
                     title="Show every map"
                   >
@@ -570,7 +646,7 @@ function ScoutResults({ report }: { report: ScoutingReport }) {
                   <div className="flex items-center gap-2">
                     <MapIcon map={row.map} width={48} height={28} />
                     <span
-                      className={`font-medium ${mapFilter === row.map ? 'text-yellow-300' : ''}`}
+                      className={`font-medium ${mapFilter === row.map ? 'text-valorant-best' : ''}`}
                     >
                       {row.map}
                     </span>
@@ -694,10 +770,8 @@ function ScoutResults({ report }: { report: ScoutingReport }) {
 function countSideWins(games: Game[], side: Side): number {
   let wins = 0;
   for (const g of games) {
-    const startingSide = g.startingSide;
-    if (!startingSide) continue;
     (g.rounds ?? []).forEach((r, i) => {
-      if (r.result === 'W' && sideOfRound(i, startingSide) === side) wins += 1;
+      if (r.result === 'W' && sideInRound(g, i) === side) wins += 1;
     });
   }
   return wins;
@@ -933,7 +1007,7 @@ function HeatmapView({
                     onClick={() => onToggleSite(site)}
                     className={`w-8 py-1 rounded text-sm font-semibold border transition-colors hover:text-white ${
                       on
-                        ? 'bg-valorant-red text-white border-valorant-red'
+                        ? 'bg-valorant-red text-valorant-onflair border-valorant-red'
                         : 'bg-valorant-panel2/40 text-valorant-muted border-white/10'
                     }`}
                   >

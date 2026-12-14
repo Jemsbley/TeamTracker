@@ -34,6 +34,8 @@ const round = z.object({
   clutchWon: z.boolean().optional(),
   planted: z.boolean().optional(),
   category: z.enum(['gun', 'save', 'force']).optional(),
+  // Our side this round, when the imported match data shows it.
+  side: side.optional(),
 });
 
 const gameBody = z.object({
@@ -80,6 +82,7 @@ gamesRouter.post(
     const created = await prisma.$transaction(async (tx) => {
       const siblings = await tx.game.findMany({
         where: { seriesId: data.seriesId },
+        select: { id: true, order: true, date: true },
       });
       const sorted = [...siblings].sort((a, b) => {
         const ao = a.order ?? Infinity;

@@ -6,6 +6,7 @@ import MapIcon from '../components/MapIcon';
 import PageHeader from '../components/PageHeader';
 import WriteButton from '../components/WriteButton';
 import { sortSeriesGames, useStore, canEditRoster, canEditSeries } from '../store';
+import { useSettings } from '../settingsStore';
 import {
   SERIES_FORMATS,
   type Game,
@@ -16,9 +17,11 @@ import {
 } from '../types';
 import { seriesStatus } from '../utils/series';
 import { ALL_ROSTERS, defaultRosterId, resolveRosterFilter } from '../utils/rosters';
-import { deriveScore } from '../utils/rounds';
+import { effectiveScore } from '../utils/rounds';
 import { gameMvpPlayerId, seriesMvpPlayerId } from '../utils/mvp';
 import { PICKBAN_STEPS, isUs, latestMapPool, type Team } from '../utils/pickBan';
+import { localISODate } from '../utils/dates';
+import { confirmDialog } from '../dialogStore';
 
 type VetoEntry =
   | {
@@ -86,10 +89,11 @@ export default function SeriesListPage() {
   const guestMode = useStore((s) => s.guestMode);
   const gate = { rosters, series, adminViewing, guestMode };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localISODate();
   const [opponent, setOpponent] = useState('');
   const [date, setDate] = useState(today);
-  const [format, setFormat] = useState<SeriesFormat>('BO3');
+  const defaultFormat = useSettings().defaultSeriesFormat;
+  const [format, setFormat] = useState<SeriesFormat>(defaultFormat);
   const [newRosterId, setNewRosterId] = useState<string>(() =>
     defaultRosterId(rosters)
   );
@@ -118,7 +122,7 @@ export default function SeriesListPage() {
     });
     setOpponent('');
     setDate(today);
-    setFormat('BO3');
+    setFormat(defaultFormat);
   };
 
   const filteredSeries =
@@ -174,7 +178,7 @@ export default function SeriesListPage() {
               className="input"
               value={opponent}
               onChange={(e) => setOpponent(e.target.value)}
-              placeholder="e.g. Lesley University"
+              placeholder="Name"
             />
           </div>
           <div>
@@ -274,7 +278,7 @@ export default function SeriesListPage() {
                     )}
                     {status.kind === 'in_progress' &&
                       status.mapsFor + status.mapsAgainst > 0 && (
-                        <span className="whitespace-nowrap text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-yellow-500/15 text-yellow-200">
+                        <span className="whitespace-nowrap text-xs uppercase tracking-wider px-1.5 py-0.5 rounded bg-valorant-best/15 text-valorant-best">
                           {status.mapsFor}–{status.mapsAgainst}
                         </span>
                       )}
@@ -292,7 +296,7 @@ export default function SeriesListPage() {
                   {seriesMvpName && (
                     <div className="text-xs text-valorant-muted">
                       Series MVP:{' '}
-                      <span className="text-yellow-300 font-medium">
+                      <span className="text-valorant-best font-medium">
                         {seriesMvpName}
                       </span>
                     </div>
@@ -301,15 +305,16 @@ export default function SeriesListPage() {
                 <WriteButton
                   canEdit={canEditSeries(gate, s.id)}
                   className="btn-danger"
-                  onClick={(e) => {
+                  onClick={async (e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    if (
-                      confirm(
-                        `Delete series vs. ${s.opponent}? All games and stats in it will be removed.`
-                      )
-                    )
-                      removeSeries(s.id);
+                    const ok = await confirmDialog({
+                      title: `Delete series vs. ${s.opponent}?`,
+                      message: 'All games and stats in it will be removed.',
+                      confirmLabel: 'Delete series',
+                      danger: true,
+                    });
+                    if (ok) removeSeries(s.id);
                   }}
                 >
                   Delete
@@ -363,12 +368,7 @@ function VetoTile({
   const isBan = entry.kind === 'ban';
 
   const game = entry.kind === 'ban' ? undefined : entry.game;
-  const score =
-    game &&
-    (deriveScore(game) ??
-      (game.scoreFor !== undefined && game.scoreAgainst !== undefined
-        ? ([game.scoreFor, game.scoreAgainst] as [number, number])
-        : undefined));
+  const score = game && effectiveScore(game);
   const win =
     score && score[0] > score[1]
       ? 'win'
@@ -420,7 +420,7 @@ function VetoTile({
             {mvpName && (
               <div className="text-xs text-valorant-muted">
                 MVP:{' '}
-                <span className="text-yellow-300 font-medium">{mvpName}</span>
+                <span className="text-valorant-best font-medium">{mvpName}</span>
               </div>
             )}
           </>
@@ -440,10 +440,7 @@ function PlayedTile({
   players: Player[];
 }) {
   const score =
-    deriveScore(game) ??
-    (game.scoreFor !== undefined && game.scoreAgainst !== undefined
-      ? ([game.scoreFor, game.scoreAgainst] as [number, number])
-      : undefined);
+    effectiveScore(game);
   const win =
     score && score[0] > score[1]
       ? 'win'
@@ -482,7 +479,7 @@ function PlayedTile({
         {mvpName && (
           <div className="text-xs text-valorant-muted">
             MVP:{' '}
-            <span className="text-yellow-300 font-medium">{mvpName}</span>
+            <span className="text-valorant-best font-medium">{mvpName}</span>
           </div>
         )}
       </div>

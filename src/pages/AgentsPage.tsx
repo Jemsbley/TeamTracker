@@ -12,6 +12,7 @@ import DateRangePicker from '../components/DateRangePicker';
 import GettingStarted from '../components/GettingStarted';
 import MapIcon from '../components/MapIcon';
 import MapPicker from '../components/MapPicker';
+import { useHiddenStats, useMapPool, usePoolGames, useSettingsStore } from '../settingsStore';
 import MultiAgentPicker from '../components/MultiAgentPicker';
 import MultiMapPicker from '../components/MultiMapPicker';
 import PageHeader from '../components/PageHeader';
@@ -19,19 +20,16 @@ import { AGENTS_BY_CLASS, AGENT_CLASS, CLASS_COLOR, CLASS_LABEL, MAPS } from '..
 import { useStore } from '../store';
 import { ALL_ROSTERS, resolveRosterFilter } from '../utils/rosters';
 import { computeAgentStats, type AgentStat } from '../utils/agentStats';
+import { pct } from '../utils/rounds';
 import { TRADE_RATE_KEYS, TRADE_STAT_INFO, tradeFraction } from '../utils/trades';
 import { rateColor } from '../utils/color';
 import type { AgentClass, ValorantMap } from '../types';
 
 const CLASSES = Object.keys(AGENTS_BY_CLASS) as AgentClass[];
 
-function pct(num: number, denom: number, digits = 0): string {
-  if (!denom) return '–';
-  return `${((num / denom) * 100).toFixed(digits)}%`;
-}
-
 export default function AgentsPage() {
-  const games = useStore((s) => s.games);
+  const games = usePoolGames();
+  const mapPool = useMapPool();
   const series = useStore((s) => s.series);
   const players = useStore((s) => s.players);
   const rosters = useStore((s) => s.rosters);
@@ -234,6 +232,7 @@ export default function AgentsPage() {
             onChange={(v) => setMapFilter(v || null)}
             includeEmpty
             emptyLabel="All maps"
+            maps={mapPool}
           />
         </div>
         <div className="w-40">
@@ -255,7 +254,7 @@ export default function AgentsPage() {
         </div>
         <div>
           <label className="label">Maps shown</label>
-          <MultiMapPicker values={tableMapFilter} onChange={setTableMapFilter} />
+          <MultiMapPicker values={tableMapFilter} onChange={setTableMapFilter} maps={mapPool} />
         </div>
         <div className="w-36">
           <label className="label">Agents shown</label>
@@ -402,7 +401,10 @@ function AgentMatrixTable({
   // Tracks the hovered cell so its whole row and column can be highlighted
   // together, making it easy to trace a percentage back to its map + agent.
   // Row -1 is the "Overall" row (it sits outside the `maps` list).
-  const [hover, setHover] = useState<{ row: number; col: number } | null>(null);
+  const [hoverState, setHover] = useState<{ row: number; col: number } | null>(null);
+  // Off entirely when the table crosshair is turned off in settings.
+  const crosshairOn = useSettingsStore((s) => s.settings.tableCrosshair);
+  const hover = crosshairOn ? hoverState : null;
   const rowHighlight = (row: number) => hover?.row === row;
   const colHighlight = (col: number) => hover?.col === col;
   // Ring-based (box-shadow) rather than background-color, so the highlight
@@ -502,9 +504,11 @@ function AgentMatrixTable({
   );
 }
 
-/** Everything about an agent that isn't in the matrix tables: best player, best duos. */
 /** One agent's "everything else" box — sized to sit 3-per-row in the class-grouped grid. */
 function AgentDetailRow({ a }: { a: AgentStat }) {
+  const hiddenStats = useHiddenStats();
+  const showVlr = !hiddenStats.has('vlrRating');
+  const showAcs = !hiddenStats.has('acs');
   const cls = AGENT_CLASS[a.agent];
   const totalWins = a.byMap.reduce((s, m) => s + m.wins, 0);
   return (
@@ -523,13 +527,12 @@ function AgentDetailRow({ a }: { a: AgentStat }) {
             )}
           </div>
           <div className="text-xs text-valorant-muted">
-            {a.selections} {a.selections === 1 ? 'sel.' : 'sel.'} ·{' '}
-            {isFinite(a.avgVlr) && <>{a.avgVlr.toFixed(2)} VLR · </>}
-            {a.avgAcs.toFixed(0)} ACS
+            {a.selections} sel. ·{' '}
+            {showVlr && isFinite(a.avgVlr) && <>{a.avgVlr.toFixed(2)} VLR · </>}
+            {showAcs && <>{a.avgAcs.toFixed(0)} ACS</>}
             {a.selections > 0 && (
               <>
-                {' '}
-                ·{' '}
+                {showAcs && <>{' '}·</>}{' '}
                 <span title={`${totalWins} W / ${a.selections} GP`}>
                   WR{' '}
                   <span className="text-valorant-accent">
@@ -548,15 +551,15 @@ function AgentDetailRow({ a }: { a: AgentStat }) {
               Best player
             </div>
             <div className="space-y-0.5">
-              <div className="text-yellow-300 font-semibold text-xl">
+              <div className="text-valorant-best font-semibold text-xl">
                 {a.bestPlayer.name}
               </div>
               <div className="text-valorant-muted text-sm whitespace-nowrap">
-                {isFinite(a.bestPlayer.avgVlr) && (
+                {showVlr && isFinite(a.bestPlayer.avgVlr) && (
                   <>{a.bestPlayer.avgVlr.toFixed(2)} avg VLR · </>
                 )}
-                {a.bestPlayer.avgAcs.toFixed(0)} avg ACS ({a.bestPlayer.games}{' '}
-                {a.bestPlayer.games === 1 ? 'game' : 'games'})
+                {showAcs && <>{a.bestPlayer.avgAcs.toFixed(0)} avg ACS </>}(
+                {a.bestPlayer.games} {a.bestPlayer.games === 1 ? 'game' : 'games'})
               </div>
             </div>
           </div>

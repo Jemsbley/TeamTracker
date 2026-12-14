@@ -13,6 +13,8 @@ import {
   type Team,
 } from '../utils/pickBan';
 import MapIcon from './MapIcon';
+import { confirmDialog } from '../dialogStore';
+import { toast } from '../toastStore';
 
 type Props = {
   series: Series;
@@ -72,14 +74,24 @@ export default function PickBanCard({ series }: Props) {
     update({ moves: next });
   };
 
-  const reset = () => {
+  const reset = async () => {
     if (!canEdit) return;
-    if (!confirm('Reset the map veto for this series?')) return;
+    const ok = await confirmDialog({
+      title: 'Reset the map veto?',
+      message: 'This clears the pool and every pick and ban for this series.',
+      confirmLabel: 'Reset veto',
+      danger: true,
+    });
+    if (!ok) return;
+    const before = series.pickBan;
     updateSeries(series.id, { pickBan: undefined });
+    toast({
+      message: 'Map veto reset',
+      action: { label: 'Undo', onClick: () => updateSeries(series.id, { pickBan: before }) },
+    });
   };
 
-  const usedMaps = pb.moves.map((m) => m?.map).filter(Boolean) as ValorantMap[];
-  const deciderRemaining = pb.pool.filter((m) => !usedMaps.includes(m));
+  const deciderRemaining = remainingAfter(pb.pool, pb.moves);
   const allMovesDone =
     pb.pool.length === POOL_SIZE && pb.moves.filter((m) => m?.map).length === steps.length;
 
@@ -155,7 +167,7 @@ export default function PickBanCard({ series }: Props) {
                   {m}
                 </div>
                 {order !== null && (
-                  <div className="absolute top-1 right-1 text-xs font-semibold w-4 h-4 rounded-full bg-valorant-red text-white flex items-center justify-center">
+                  <div className="absolute top-1 right-1 text-xs font-semibold w-4 h-4 rounded-full bg-valorant-red text-valorant-onflair flex items-center justify-center">
                     {order}
                   </div>
                 )}

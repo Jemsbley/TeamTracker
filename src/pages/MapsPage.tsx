@@ -15,18 +15,10 @@ import MultiAgentPicker from '../components/MultiAgentPicker';
 import PageHeader from '../components/PageHeader';
 import { useStore } from '../store';
 import { ALL_ROSTERS, resolveRosterFilter } from '../utils/rosters';
+import { useHiddenStats, useMapPool, usePoolGames } from '../settingsStore';
 import { computeMapAggregates, type MapAggregate } from '../utils/mapStats';
+import { pct } from '../utils/rounds';
 import { TRADE_STAT_INFO } from '../utils/trades';
-
-function pct(wins: number, total: number, digits = 0): string {
-  if (!total) return '–';
-  return `${((wins / total) * 100).toFixed(digits)}%`;
-}
-
-function ratePct(num: number, denom: number, digits = 0): string {
-  if (!denom) return '–';
-  return `${((num / denom) * 100).toFixed(digits)}%`;
-}
 
 type SortKey =
   | 'map'
@@ -133,11 +125,13 @@ const GOLD_COLUMNS: Partial<Record<SortKey, 'high' | 'low'>> = {
   topComp: 'high',
 };
 
-const GOLD = 'text-yellow-300';
+const GOLD = 'text-valorant-best';
 
 export default function MapsPage() {
   const navigate = useNavigate();
-  const games = useStore((s) => s.games);
+  const hiddenStats = useHiddenStats();
+  const games = usePoolGames();
+  const mapPool = useMapPool();
   const series = useStore((s) => s.series);
   const rosters = useStore((s) => s.rosters);
 
@@ -225,6 +219,12 @@ export default function MapsPage() {
     [scopedSeries, scopedGames]
   );
 
+  // Rows to show: every map, or only the current pool when that setting is on.
+  const mapRows = useMemo(() => {
+    const all = Object.values(aggregates.byMap);
+    return mapPool ? all.filter((m) => mapPool.includes(m.map)) : all;
+  }, [aggregates, mapPool]);
+
   const [sortKey, setSortKey] = useQueryState(
     'sort',
     parseAsStringEnum<SortKey>(SORT_KEYS).withDefault('winrate')
@@ -244,7 +244,7 @@ export default function MapsPage() {
   };
 
   const sorted = useMemo(() => {
-    const arr = Object.values(aggregates.byMap);
+    const arr = [...mapRows];
     const totals = {
       ourPick: aggregates.ourPickTotal,
       ourBanSeries: aggregates.ourBanSeriesTotal,
@@ -266,7 +266,7 @@ export default function MapsPage() {
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return arr;
-  }, [aggregates, sortKey, sortDir]);
+  }, [aggregates, mapRows, sortKey, sortDir]);
 
   // Best value per gold column across the maps that were actually played.
   const best = useMemo(() => {
@@ -277,7 +277,7 @@ export default function MapsPage() {
     };
     const out: Partial<Record<SortKey, number>> = {};
     for (const [key, dir] of Object.entries(GOLD_COLUMNS) as [SortKey, 'high' | 'low'][]) {
-      for (const m of Object.values(aggregates.byMap)) {
+      for (const m of mapRows) {
         if (m.plays === 0) continue;
         const v = getSortValue(m, key, totals);
         if (typeof v !== 'number' || !isFinite(v)) continue;
@@ -286,7 +286,7 @@ export default function MapsPage() {
       }
     }
     return out;
-  }, [aggregates]);
+  }, [aggregates, mapRows]);
 
   const totalGames = scopedGames.length;
   const crosshair = useTableCrosshair();
@@ -428,20 +428,24 @@ export default function MapsPage() {
                   dir={sortDir}
                   onClick={handleSort}
                 />
-                <SortHeader
-                  label="Avg VLR"
-                  k="avgVlr"
-                  active={sortKey}
-                  dir={sortDir}
-                  onClick={handleSort}
-                />
-                <SortHeader
-                  label="Avg ACS"
-                  k="avgAcs"
-                  active={sortKey}
-                  dir={sortDir}
-                  onClick={handleSort}
-                />
+                {!hiddenStats.has('vlrRating') && (
+                  <SortHeader
+                    label="Avg VLR"
+                    k="avgVlr"
+                    active={sortKey}
+                    dir={sortDir}
+                    onClick={handleSort}
+                  />
+                )}
+                {!hiddenStats.has('acs') && (
+                  <SortHeader
+                    label="Avg ACS"
+                    k="avgAcs"
+                    active={sortKey}
+                    dir={sortDir}
+                    onClick={handleSort}
+                  />
+                )}
                 <SortHeader
                   label="Atk Round"
                   k="atkRound"
@@ -594,6 +598,7 @@ function MapRow({
   best: Partial<Record<SortKey, number>>;
   onClick: () => void;
 }) {
+  const hiddenStats = useHiddenStats();
   const avgAcs = m.acsCount > 0 ? m.acsSum / m.acsCount : 0;
   const avgVlr = m.vlrCount > 0 ? m.vlrSum / m.vlrCount : undefined;
   const dim = m.plays === 0 ? 'text-valorant-muted' : '';
@@ -626,20 +631,24 @@ function MapRow({
         {m.plays === 0 ? '—' : `${m.wins}-${m.losses}`}
       </td>
       <td className={`table-cell text-right pr-4 tabular-nums ${dim}`}>
-        {ratePct(m.ourPickCount, ourPickTotal)}
+        {pct(m.ourPickCount, ourPickTotal)}
       </td>
       <td className={`table-cell text-right pr-4 tabular-nums ${dim}`}>
-        {ratePct(m.ourBanCount, ourBanSeriesTotal)}
+        {pct(m.ourBanCount, ourBanSeriesTotal)}
       </td>
       <td className={`table-cell text-right pr-4 tabular-nums ${dim}`}>
-        {ratePct(m.enemyBanCount, enemyBanSeriesTotal)}
+        {pct(m.enemyBanCount, enemyBanSeriesTotal)}
       </td>
-      <td className={`table-cell text-right pr-4 tabular-nums ${tone('avgVlr')}`}>
-        {avgVlr !== undefined ? avgVlr.toFixed(2) : '—'}
-      </td>
-      <td className={`table-cell text-right pr-4 tabular-nums ${tone('avgAcs')}`}>
-        {avgAcs > 0 ? avgAcs.toFixed(0) : '—'}
-      </td>
+      {!hiddenStats.has('vlrRating') && (
+        <td className={`table-cell text-right pr-4 tabular-nums ${tone('avgVlr')}`}>
+          {avgVlr !== undefined ? avgVlr.toFixed(2) : '—'}
+        </td>
+      )}
+      {!hiddenStats.has('acs') && (
+        <td className={`table-cell text-right pr-4 tabular-nums ${tone('avgAcs')}`}>
+          {avgAcs > 0 ? avgAcs.toFixed(0) : '—'}
+        </td>
+      )}
       <td
         className={`table-cell text-right pr-4 tabular-nums ${tone('atkRound')}`}
         title={`${m.attackRounds.wins}/${m.attackRounds.total}`}
@@ -668,25 +677,25 @@ function MapRow({
         className={`table-cell text-right pr-4 tabular-nums ${tone('fbRate')}`}
         title={`${m.firstKills}/${m.openingRounds}`}
       >
-        {ratePct(m.firstKills, m.openingRounds)}
+        {pct(m.firstKills, m.openingRounds)}
       </td>
       <td
         className={`table-cell text-right pr-4 tabular-nums ${tone('fdRate')}`}
         title={`${m.firstDeaths}/${m.openingRounds}`}
       >
-        {ratePct(m.firstDeaths, m.openingRounds)}
+        {pct(m.firstDeaths, m.openingRounds)}
       </td>
       <td
         className={`table-cell text-right pr-4 tabular-nums ${tone('killTrade')}`}
         title={`${m.trades.killsTraded}/${m.trades.kills}`}
       >
-        {ratePct(m.trades.killsTraded, m.trades.kills)}
+        {pct(m.trades.killsTraded, m.trades.kills)}
       </td>
       <td
         className={`table-cell text-right pr-4 tabular-nums ${tone('deathTrade')}`}
         title={`${m.trades.deathsTraded}/${m.trades.deaths}`}
       >
-        {ratePct(m.trades.deathsTraded, m.trades.deaths)}
+        {pct(m.trades.deathsTraded, m.trades.deaths)}
       </td>
       <td className="table-cell">
         {m.topComp ? (

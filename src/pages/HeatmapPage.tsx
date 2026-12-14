@@ -17,6 +17,7 @@ import Segmented from '../components/Segmented';
 import DateRangePicker from '../components/DateRangePicker';
 import GettingStarted from '../components/GettingStarted';
 import MapPicker from '../components/MapPicker';
+import { useMapPool, usePoolGames } from '../settingsStore';
 import MultiSelect from '../components/MultiSelect';
 import PageHeader from '../components/PageHeader';
 import HeatmapCanvas, {
@@ -59,15 +60,22 @@ const PLANTS: { key: PlantFilter; label: string }[] = [
 export default function HeatmapPage() {
   const rosters = useStore((s) => s.rosters);
   const allSeries = useStore((s) => s.series);
-  const games = useStore((s) => s.games);
+  const games = usePoolGames();
+  const mapPool = useMapPool();
   const allPlayers = useStore((s) => s.players);
 
   const [rosterParam, setRosterParam] = useQueryState('roster', parseAsString);
   const rosterFilter = resolveRosterFilter(rosterParam, rosters);
-  const [mapFilter, setMapFilter] = useQueryState(
+  const [mapParam, setMapFilter] = useQueryState(
     'map',
     parseAsStringEnum<ValorantMap>([...MAPS]).withDefault('Haven')
   );
+  // With "current pool only" on, a map outside the pool falls back to the
+  // pool's first map.
+  const mapFilter: ValorantMap =
+    mapPool && !mapPool.includes(mapParam)
+      ? MAPS.find((m) => mapPool.includes(m)) ?? mapParam
+      : mapParam;
   const [seriesFilter, setSeriesFilter] = useQueryState(
     'series',
     parseAsString.withDefault('')
@@ -393,7 +401,7 @@ export default function HeatmapPage() {
 
   const hasActiveFilters =
     rosterParam !== null ||
-    mapFilter !== 'Haven' ||
+    mapParam !== 'Haven' ||
     seriesFilter !== '' ||
     startDate !== null ||
     endDate !== null ||
@@ -461,6 +469,7 @@ export default function HeatmapPage() {
               value={mapFilter}
               onChange={(v) => setMapFilter(v || null)}
               disabledMaps={disabledMaps}
+              maps={mapPool}
             />
           </div>
 
@@ -536,13 +545,13 @@ export default function HeatmapPage() {
         <div className="card w-full lg:flex-1 lg:min-w-0 space-y-5">
           <div className="flex items-center gap-6 text-lg pb-4 border-b border-white/5">
             <span className="flex items-center gap-2">
-              <span className="inline-block w-4 h-4 rounded-full bg-[#0ca30c]" />
+              <span className="inline-block w-4 h-4 rounded-full bg-valorant-kill" />
               <span className="text-valorant-muted">
                 Kills: <span className="text-white text-2xl font-bold tabular-nums">{counts.kills}</span>
               </span>
             </span>
             <span className="flex items-center gap-2">
-              <span className="inline-block w-4 h-4 rounded-full bg-[#d03b3b]" />
+              <span className="inline-block w-4 h-4 rounded-full bg-valorant-death" />
               <span className="text-valorant-muted">
                 Deaths: <span className="text-white text-2xl font-bold tabular-nums">{counts.deaths}</span>
               </span>
@@ -631,7 +640,7 @@ export default function HeatmapPage() {
                       }
                       className={`w-8 py-1 rounded text-sm font-semibold border transition-colors hover:text-white ${
                         on
-                          ? 'bg-valorant-red text-white border-valorant-red'
+                          ? 'bg-valorant-red text-valorant-onflair border-valorant-red'
                           : 'bg-valorant-panel2/40 text-valorant-muted border-white/10'
                       }`}
                     >

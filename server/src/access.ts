@@ -4,7 +4,7 @@ import { HttpError } from './util.js';
 
 export type Role = 'owner' | 'editor' | 'viewer';
 
-const RANK: Record<Role, number> = { viewer: 1, editor: 2, owner: 3 };
+export const RANK: Record<Role, number> = { viewer: 1, editor: 2, owner: 3 };
 
 /**
  * Resolves the caller's role on a roster and enforces a minimum.

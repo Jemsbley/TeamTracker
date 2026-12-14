@@ -13,7 +13,9 @@ import {
 } from '../types';
 import { useStore } from '../store';
 import { PICKBAN_STEPS, playedMaps } from './pickBan';
+import { sideOfRound } from './rounds';
 import { uid } from './uid';
+import { localISODate } from './dates';
 
 const OPPONENTS = [
   'Lesley University',
@@ -58,15 +60,11 @@ export function shuffle<T>(arr: T[]): T[] {
 function dateNDaysAgo(daysAgo: number): string {
   const d = new Date();
   d.setDate(d.getDate() - daysAgo);
-  return d.toISOString().slice(0, 10);
+  return localISODate(d);
 }
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
-function flipSide(s: Side): Side {
-  return s === 'Attack' ? 'Defense' : 'Attack';
-}
-
 type Baseline = {
   acs: number;
   hsPercent: number;
@@ -153,13 +151,6 @@ function genStats(
       multikills: clamp(Math.round(b.multikills + randFloat(-1, 1)), 0, 8),
     };
   });
-}
-
-function sideOfRound(idx: number, starting: Side): Side {
-  if (idx < 12) return starting;
-  if (idx < 24) return flipSide(starting);
-  const otIdx = idx - 24;
-  return otIdx % 2 === 0 ? flipSide(starting) : starting;
 }
 
 function plantedFor(side: Side): boolean {

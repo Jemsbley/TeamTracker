@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDismiss } from './useDismiss';
 import { MAPS } from '../constants';
 import type { ValorantMap } from '../types';
 import MapIcon from './MapIcon';
@@ -8,6 +9,8 @@ type Props = {
   onChange: (maps: ValorantMap[]) => void;
   className?: string;
   emptyLabel?: string;
+  /** Maps to list (e.g. the current pool); every map when null/undefined. */
+  maps?: readonly ValorantMap[] | null;
 };
 
 /** Multi-select map dropdown, mirroring MultiAgentPicker's UX for a flat map list. */
@@ -16,27 +19,12 @@ export default function MultiMapPicker({
   onChange,
   className,
   emptyLabel = 'All maps',
+  maps,
 }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  useDismiss(wrapRef, open, setOpen);
 
   const toggle = (m: ValorantMap) => {
     if (values.includes(m)) onChange(values.filter((x) => x !== m));
@@ -75,7 +63,7 @@ export default function MultiMapPicker({
             <span className="inline-block w-7 h-[16px] rounded-sm border border-dashed border-white/20" />
             <span>Clear ({emptyLabel.toLowerCase()})</span>
           </button>
-          {MAPS.map((m) => {
+          {(maps ?? MAPS).map((m) => {
             const selected = values.includes(m);
             return (
               <button

@@ -1,16 +1,22 @@
+import { useMemo } from 'react';
 import MapIcon from './MapIcon';
 import WriteButton, { WRITE_TOOLTIP } from './WriteButton';
 import { sortSeriesGames, useStore, canEditSeries } from '../store';
 import type { Game, MatchVideo, Series } from '../types';
 import { uid } from '../utils/uid';
+import { safeHref } from '../utils/url';
+import { toast } from '../toastStore';
 
 type Props = {
   series: Series;
 };
 
 export default function MatchVideosSection({ series }: Props) {
-  const games = useStore((s) =>
-    s.games.filter((g) => g.seriesId === series.id)
+  // Filtered outside the selector so unrelated store updates don't re-render.
+  const allGames = useStore((s) => s.games);
+  const games = useMemo(
+    () => allGames.filter((g) => g.seriesId === series.id),
+    [allGames, series.id]
   );
   const updateSeries = useStore((s) => s.updateSeries);
   const canEdit = useStore((s) => canEditSeries(s, series.id));
@@ -62,7 +68,12 @@ export default function MatchVideosSection({ series }: Props) {
           canEdit={canEdit}
           onUpdate={(patch) => updateVideo(v.id, patch)}
           onRemove={() => {
-            if (confirm('Delete this video link?')) removeVideo(v.id);
+            const before = videos;
+            removeVideo(v.id);
+            toast({
+              message: 'Video link deleted',
+              action: { label: 'Undo', onClick: () => updateSeries(series.id, { videos: before }) },
+            });
           }}
         />
       ))}
@@ -124,7 +135,7 @@ function VideoCard({
       </div>
       {video.url && (
         <a
-          href={video.url}
+          href={safeHref(video.url)}
           target="_blank"
           rel="noopener noreferrer"
           className="text-xs text-valorant-red hover:underline inline-block break-all"

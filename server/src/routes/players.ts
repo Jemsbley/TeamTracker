@@ -73,8 +73,10 @@ playersRouter.delete(
     // game in the roster. Mirror that here, scoping by the roster (not the
     // creator) so teammates' games are cleaned up too.
     await prisma.$transaction(async (tx) => {
+      // Only the stats column: rawJson (~1 MB per game) isn't needed here.
       const games = await tx.game.findMany({
         where: { series: { rosterId: existing.rosterId } },
+        select: { id: true, stats: true },
       });
       for (const g of games) {
         const stats = Array.isArray(g.stats) ? (g.stats as { playerId: string }[]) : [];

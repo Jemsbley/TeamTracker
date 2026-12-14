@@ -6,15 +6,13 @@ import {
   type MapDetails,
 } from '../../utils/heatmapData';
 import AgentIcon from '../AgentIcon';
+import { useSettingsStore } from '../../settingsStore';
+import { palette } from '../../utils/palette';
 
 // Internal accumulation grid resolution (square). Higher = smoother but
 // slower; this is plenty for the point counts a single match produces.
 const RES = 800;
 
-// Status-palette "good"/"critical" — already validated for contrast in both
-// modes, and their good/bad semantics line up with kill/death directly.
-const GREEN: [number, number, number] = [12, 163, 12];
-const RED: [number, number, number] = [208, 59, 59];
 
 // Locked-in design values from prototyping — no longer exposed as sliders.
 const RADIUS = 50;
@@ -112,6 +110,8 @@ export default function HeatmapCanvas({
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  // Kill/death colors (green/red, or blue/orange with the colorblind setting).
+  const colorblind = useSettingsStore((s) => s.settings.colorblind);
   const [hover, setHover] = useState<{
     index: number;
     x: number;
@@ -157,6 +157,7 @@ export default function HeatmapCanvas({
   };
 
   useEffect(() => {
+    const { kill: KILL, death: DEATH, killDot, deathDot } = palette();
     const canvas = canvasRef.current;
     if (!canvas) return;
     canvas.width = RES;
@@ -247,15 +248,15 @@ export default function HeatmapCanvas({
         const idx = i * 4;
         if (v > 0.0005) {
           const t = Math.pow(Math.min(1, v), GAMMA);
-          data[idx] = GREEN[0];
-          data[idx + 1] = GREEN[1];
-          data[idx + 2] = GREEN[2];
+          data[idx] = KILL[0];
+          data[idx + 1] = KILL[1];
+          data[idx + 2] = KILL[2];
           data[idx + 3] = Math.round(t * MAX_ALPHA * 255);
         } else if (v < -0.0005) {
           const t = Math.pow(Math.min(1, -v), GAMMA);
-          data[idx] = RED[0];
-          data[idx + 1] = RED[1];
-          data[idx + 2] = RED[2];
+          data[idx] = DEATH[0];
+          data[idx + 1] = DEATH[1];
+          data[idx + 2] = DEATH[2];
           data[idx + 3] = Math.round(t * MAX_ALPHA * 255);
         } else {
           data[idx + 3] = 0;
@@ -272,16 +273,14 @@ export default function HeatmapCanvas({
         ctx.arc(px, py, DOT_RADIUS, 0, Math.PI * 2);
         ctx.fillStyle = colorByTime
           ? `rgba(${timeColor(p.time / (maxTime || 1)).join(',')},${pointsOpacity})`
-          : p.kind === 'kill'
-            ? `rgba(140,255,140,${pointsOpacity})`
-            : `rgba(255,140,140,${pointsOpacity})`;
+          : `rgba(${(p.kind === 'kill' ? killDot : deathDot).join(',')},${pointsOpacity})`;
         ctx.lineWidth = 1;
         ctx.strokeStyle = `rgba(0,0,0,${pointsOpacity * 0.6})`;
         ctx.fill();
         ctx.stroke();
       }
     }
-  }, [points, heatmapEnabled, pointsOpacity, colorByTime, maxTime]);
+  }, [points, heatmapEnabled, pointsOpacity, colorByTime, maxTime, colorblind]);
 
   const hovered = hover ? events[hover.index] : null;
   const hoveredPoint = hover ? points[hover.index] : null;
@@ -466,7 +465,7 @@ function HoverTooltip({
           <div className="text-valorant-muted truncate">
             {inverted && 'Enemy · '}
             {event.agent} ·{' '}
-            <span className={isKill ? 'text-[#0ca30c]' : 'text-[#d03b3b]'}>
+            <span className={isKill ? 'text-valorant-kill' : 'text-valorant-death'}>
               {dotIsKiller ? 'Kill' : 'Death'}
             </span>
           </div>

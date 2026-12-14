@@ -33,7 +33,21 @@ export function halfInfo(idx: number): { half: 1 | 2; slot: number } | null {
   return null; // OT round
 }
 
-/** What side played a given round index, given the starting side. */
+/**
+ * Our side in round `idx` of `game`: the side recorded on the round when the
+ * match data showed it (imported matches, overtime included), otherwise
+ * worked out from the starting side. Undefined when neither is known.
+ */
+export function sideInRound(
+  game: { rounds?: Round[]; startingSide?: Side },
+  idx: number
+): Side | undefined {
+  return game.rounds?.[idx]?.side ?? (game.startingSide ? sideOfRound(idx, game.startingSide) : undefined);
+}
+
+/** What side played a given round index, given the starting side. Overtime
+ * follows a fixed convention; prefer sideInRound, which uses the side the
+ * match data recorded when there is one. */
 export function sideOfRound(idx: number, startingSide: Side): Side {
   const info = halfInfo(idx);
   if (info) {
@@ -161,11 +175,11 @@ export function gameEconomy(game: Game): RoundEconomy {
   const eco = blank();
   eco.trades = sumTrades(game.stats) ?? { ...ZERO_TRADES };
   const rounds = game.rounds ?? [];
-  const startingSide = game.startingSide;
   for (let i = 0; i < rounds.length; i++) {
     const r = rounds[i];
     if (!r?.result) continue;
     const cat = categorizeRound(rounds, i);
+    const side = sideInRound(game, i);
     const won = r.result === 'W';
     eco.total += 1;
     if (won) eco.totalWins += 1;
@@ -181,8 +195,7 @@ export function gameEconomy(game: Game): RoundEconomy {
       eco.clutch.total += 1;
       if (effectiveClutchWon(r)) eco.clutch.wins += 1;
     }
-    if (cat === 'pistol' && startingSide) {
-      const side = sideOfRound(i, startingSide);
+    if (cat === 'pistol' && side) {
       const bucket =
         side === 'Attack' ? eco.attackPistol : eco.defensePistol;
       bucket.total += 1;
@@ -200,8 +213,7 @@ export function gameEconomy(game: Game): RoundEconomy {
       bucket.total += 1;
       if (won) bucket.wins += 1;
     }
-    if (startingSide) {
-      const side = sideOfRound(i, startingSide);
+    if (side) {
       const planted = r.planted === true;
       if (side === 'Attack') {
         eco.attack.rounds += 1;
@@ -303,15 +315,17 @@ export function visibleRoundCount(rounds: Round[]): number {
 }
 
 /** Score [our, opponent] derived from rounds; returns undefined if no rounds. */
+/** Score [our, opponent] from round results; undefined when no round has a
+ * result yet (the editor pads to 24 rounds as soon as any round is touched). */
 export function deriveScore(game: Game): [number, number] | undefined {
-  if (!game.rounds || game.rounds.length === 0) return undefined;
+  if (!game.rounds) return undefined;
   let f = 0;
   let a = 0;
   for (const r of game.rounds) {
     if (r.result === 'W') f += 1;
     else if (r.result === 'L') a += 1;
   }
-  return [f, a];
+  return f + a > 0 ? [f, a] : undefined;
 }
 
 /** Score [our, opponent], preferring round data and falling back to the manual final score. */
@@ -331,7 +345,8 @@ export function effectiveScore(game: Game): [number, number] | undefined {
  */
 export function scorelineOccurred(game: Game, us: number, them: number): boolean {
   const rounds = game.rounds;
-  if (rounds && rounds.length > 0) {
+  // Same rule as deriveScore: rounds count only once one has a result.
+  if (rounds && rounds.some((r) => r.result)) {
     let f = 0;
     let a = 0;
     if (f === us && a === them) return true;
@@ -448,11 +463,6 @@ export function roundConditionMatches(game: Game, cond: RoundCondition): boolean
     default:
       return true;
   }
-}
-
-/** True if a game satisfies every condition in the list (empty list = always true). */
-export function roundConditionsMatch(game: Game, conditions: RoundCondition[]): boolean {
-  return conditions.every((c) => roundConditionMatches(game, c));
 }
 
 /** Per-player events a count condition can tally across a whole game. */
